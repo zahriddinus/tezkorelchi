@@ -1,0 +1,267 @@
+"""Yangi ish qo'shish: nom -> sana -> soat -> eslatish vaqtlari -> saqlash."""
+
+from datetime import date, datetime, timedelta
+from html import escape
+from zoneinfo import ZoneInfo
+
+from aiogram import F, Router
+from aiogram.filters import Command, StateFilter
+from aiogram.fsm.context import FSMContext
+from aiogram.types import CallbackQuery, Message
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from bot.db import repo
+from bot.db.models import User
+from bot.keyboards.callbacks import OFFSETS_SAVE, CalCb, DateCb, OffsetCb, TimeCb
+from bot.keyboards.inline import (
+    calendar_kb, cancel_kb, date_kb, offsets_kb, task_card_kb, time_kb,
+)
+from bot.keyboards.reply import BTN_NEW
+from bot.services.parser import parse_date, parse_quick, parse_time
+from bot.states import NewTask
+from bot.utils.formatting import task_card_text
+from bot.utils.telegram import safe_edit
+from bot.utils.timeutils import fmt_date, fmt_dt, local_now, to_utc
+
+router = Router(name="new_task")
+
+MAX_TITLE_LEN = 200
+TIME_PRESETS = [(8, 0), (9, 0), (10, 0), (12, 0), (14, 0), (16, 0), (18, 0), (20, 0)]
+OFFSET_OPTIONS = [1440, 180, 60, 30, 10, 0]  # daqiqalarda
+DEFAULT_OFFSETS = [60, 10]
+
+
+async def _show(message: Message, text: str, kb, edit: bool) -> None:
+    if edit:
+        await safe_edit(message, text, kb)
+    else:
+        await message.answer(text, reply_markup=kb)
+
+
+# ---------- Qadamlar ----------
+
+async def ask_date(message: Message, state: FSMContext, edit: bool = False) -> None:
+    data = await state.get_data()
+    await state.set_state(NewTask.date)
+    text = (
+        f"📌 <b>{escape(data['title'])}</b>\n\n"
+        "📅 <b>Qachon?</b>\nTanlang yoki sanani yozing (masalan <code>28.11</code>)."
+    )
+    await _show(message, text, date_kb(), edit)
+
+
+async def ask_time(message: Message, state: FSMContext, user: User, edit: bool) -> None:
+    data = await state.get_data()
+    day = date.fromisoformat(data["date"])
+    now = local_now(user.timezone)
+
+    presets = [
+        (h, m) for h, m in TIME_PRESETS
+        if day > now.date() or (h, m) > (now.hour, now.minute)
+    ]
+
+    await state.set_state(NewTask.time)
+    text = (
+        f"📌 <b>{escape(data['title'])}</b>\n"
+        f"📅 {fmt_date(day, now.date())}\n\n"
+        "🕑 <b>Soat nechida?</b>\nTanlang yoki yozing (masalan <code>14:30</code>)."
+    )
+    await _show(message, text, time_kb(presets), edit)
+
+
+async def ask_offsets(message: Message, state: FSMContext, user: User, edit: bool) -> None:
+    data = await state.get_data()
+    due = datetime.fromisoformat(data["due"])
+    now = local_now(user.timezone)
+
+    # O'tib ketgan eslatma vaqtlarini ko'rsatmaymiz
+    available = [m for m in OFFSET_OPTIONS if due - timedelta(minutes=m) > now]
+
+    selected = data.get("offsets")
+    if selected is None:
+        selected = [m for m in DEFAULT_OFFSETS if m in available] or [0]
+        await state.update_data(offsets=selected)
+
+    await state.set_state(NewTask.offsets)
+    text = (
+        f"📌 <b>{escape(data['title'])}</b>\n"
+        f"🕑 {fmt_dt(due)}\n\n"
+        "🔔 <b>Qachon eslatay?</b>\nBir nechtasini tanlashingiz mumkin."
+    )
+    await _show(message, text, offsets_kb(available, set(selected)), edit)
+
+
+async def set_time(message: Message, state: FSMContext, user: User, hour: int, minute: int, edit: bool) -> bool:
+    """Soatni saqlaydi. Vaqt o'tib ketgan bo'lsa False qaytaradi."""
+    data = await state.get_data()
+    day = date.fromisoformat(data["date"])
+    due = datetime(day.year, day.month, day.day, hour, minute, tzinfo=ZoneInfo(user.timezone))
+
+    if due <= local_now(user.timezone):
+        return False
+
+    await state.update_data(due=due.isoformat(), offsets=None)
+    await ask_offsets(message, state, user, edit)
+    return True
+
+
+# ---------- 1. Boshlash va nom ----------
+
+@router.message(F.text == BTN_NEW)
+@router.message(Command("new"))
+async def start_new(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await state.set_state(NewTask.title)
+    await message.answer(
+        "📝 <b>Qanday ish?</b>\nNomini yozing.\n\n"
+        "💡 Bir xabarda ham yozsa bo'ladi: <code>Doktorga borish ertaga 14:30</code>",
+        reply_markup=cancel_kb(),
+    )
+
+
+# ---------- 2. Sana ----------
+
+@router.callback_query(NewTask.date, DateCb.filter())
+async def picked_date(call: CallbackQuery, callback_data: DateCb, state: FSMContext, user: User) -> None:
+    today = local_now(user.timezone).date()
+
+    if callback_data.value == "calendar":
+        await call.message.edit_reply_markup(reply_markup=calendar_kb(today.year, today.month, today))
+        await call.answer()
+        return
+
+    shift = {"today": 0, "tomorrow": 1, "after": 2}[callback_data.value]
+    await state.update_data(date=(today + timedelta(days=shift)).isoformat())
+    await ask_time(call.message, state, user, edit=True)
+    await call.answer()
+
+
+@router.callback_query(NewTask.date, CalCb.filter())
+async def calendar_action(call: CallbackQuery, callback_data: CalCb, state: FSMContext, user: User) -> None:
+    today = local_now(user.timezone).date()
+
+    if callback_data.action == "nav":
+        await call.message.edit_reply_markup(
+            reply_markup=calendar_kb(callback_data.year, callback_data.month, today)
+        )
+    elif callback_data.action == "back":
+        await call.message.edit_reply_markup(reply_markup=date_kb())
+    elif callback_data.action == "day":
+        picked = date(callback_data.year, callback_data.month, callback_data.day)
+        if picked < today:
+            await call.answer("Bu sana o'tib ketgan", show_alert=True)
+            return
+        await state.update_data(date=picked.isoformat())
+        await ask_time(call.message, state, user, edit=True)
+
+    await call.answer()
+
+
+@router.message(NewTask.date, F.text)
+async def typed_date(message: Message, state: FSMContext, user: User) -> None:
+    today = local_now(user.timezone).date()
+    picked = parse_date(message.text, today)
+
+    if picked is None:
+        await message.answer("🤔 Sanani tushunmadim. Masalan: <code>28.11</code> yoki <code>ertaga</code>")
+        return
+    if picked < today:
+        await message.answer("⏳ Bu sana o'tib ketgan. Boshqa sana kiriting.")
+        return
+
+    await state.update_data(date=picked.isoformat())
+    await ask_time(message, state, user, edit=False)
+
+
+# ---------- 3. Soat ----------
+
+@router.callback_query(NewTask.time, TimeCb.filter())
+async def picked_time(call: CallbackQuery, callback_data: TimeCb, state: FSMContext, user: User) -> None:
+    ok = await set_time(call.message, state, user, callback_data.hour, callback_data.minute, edit=True)
+    if ok:
+        await call.answer()
+    else:
+        await call.answer("Bu vaqt o'tib ketgan", show_alert=True)
+
+
+@router.message(NewTask.time, F.text)
+async def typed_time(message: Message, state: FSMContext, user: User) -> None:
+    parsed = parse_time(message.text)
+    if parsed is None:
+        await message.answer("🤔 Vaqtni tushunmadim. Masalan: <code>14:30</code>")
+        return
+
+    if not await set_time(message, state, user, *parsed, edit=False):
+        await message.answer("⏳ Bu vaqt o'tib ketgan. Boshqa vaqt kiriting.")
+
+
+# ---------- 4. Eslatish vaqtlari va saqlash ----------
+
+@router.callback_query(NewTask.offsets, OffsetCb.filter())
+async def toggle_offset(call: CallbackQuery, callback_data: OffsetCb, state: FSMContext, user: User) -> None:
+    data = await state.get_data()
+    selected = set(data.get("offsets") or [])
+    selected ^= {callback_data.minutes}  # bor bo'lsa olib tashlaydi, yo'q bo'lsa qo'shadi
+    await state.update_data(offsets=sorted(selected))
+    await ask_offsets(call.message, state, user, edit=True)
+    await call.answer()
+
+
+@router.callback_query(NewTask.offsets, F.data == OFFSETS_SAVE)
+async def save_task(call: CallbackQuery, state: FSMContext, session: AsyncSession, user: User) -> None:
+    data = await state.get_data()
+    due = datetime.fromisoformat(data["due"])
+    now = local_now(user.timezone)
+
+    if due <= now:
+        await state.clear()
+        await safe_edit(call.message, "⏳ Vaqt o'tib ketdi. Ishni qaytadan qo'shing.")
+        await call.answer()
+        return
+
+    offsets = [m for m in data.get("offsets") or [] if due - timedelta(minutes=m) > now]
+    if not offsets:
+        await call.answer("Kamida bitta eslatma vaqtini tanlang", show_alert=True)
+        return
+
+    task = await repo.create_task(session, user.id, data["title"], to_utc(due), offsets)
+    await state.clear()
+    await safe_edit(
+        call.message,
+        "✅ <b>Saqlandi!</b>\n\n" + task_card_text(task, user.timezone),
+        task_card_kb(task.id),
+    )
+    await call.answer("Saqlandi ✅")
+
+
+@router.message(StateFilter(NewTask.date, NewTask.offsets), F.text)
+async def use_buttons_hint(message: Message) -> None:
+    await message.answer("👆 Iltimos, yuqoridagi tugmalardan birini tanlang.")
+
+
+# ---------- Oddiy matn: tezkor qo'shish ----------
+# Muhim: bu handler eng oxirida turishi kerak.
+
+@router.message(NewTask.title, F.text, ~F.text.startswith("/"))
+@router.message(StateFilter(None), F.text, ~F.text.startswith("/"))
+async def got_text(message: Message, state: FSMContext, user: User) -> None:
+    text = message.text.strip()
+    if len(text) > MAX_TITLE_LEN:
+        await message.answer(f"✂️ Juda uzun. {MAX_TITLE_LEN} ta belgidan qisqaroq yozing.")
+        return
+
+    now = local_now(user.timezone)
+    parsed = parse_quick(text, now)
+
+    if parsed:  # "Doktorga borish ertaga 14:30", ya'ni hamma narsa bir xabarda
+        title, due = parsed
+        if due <= now:
+            await message.answer("⏳ Bu vaqt o'tib ketgan. Boshqa vaqt kiriting.")
+            return
+        await state.update_data(title=title, due=due.isoformat(), offsets=None)
+        await ask_offsets(message, state, user, edit=False)
+        return
+
+    # Faqat nom yozilgan: sanani so'raymiz
+    await state.update_data(title=text)
+    await ask_date(message, state)

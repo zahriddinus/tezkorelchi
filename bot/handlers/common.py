@@ -1,0 +1,66 @@
+from aiogram import F, Router
+from aiogram.filters import Command, CommandStart
+from aiogram.fsm.context import FSMContext
+from aiogram.types import CallbackQuery, Message
+
+from bot.keyboards.callbacks import CANCEL, NOOP
+from bot.keyboards.inline import timezone_label
+from bot.keyboards.reply import main_menu
+from bot.db.models import User
+from bot.utils.telegram import safe_edit
+
+router = Router(name="common")
+
+HELP_TEXT = (
+    "📖 <b>Qanday ishlatiladi?</b>\n\n"
+    "<b>1-usul (oson):</b> ➕ <b>Yangi ish</b> tugmasini bosing, "
+    "keyin bot nima qilishni so'raydi.\n\n"
+    "<b>2-usul (tez):</b> bitta xabarda yozing:\n"
+    "• <code>Doktorga borish ertaga 14:30</code>\n"
+    "• <code>Majlis 28.11 10:00</code>\n"
+    "• <code>Dori ichish 21:00</code>\n\n"
+    "Keyin qachon eslatishni tanlaysiz. Masalan 1 kun, 1 soat yoki 10 daqiqa oldin.\n\n"
+    "<b>Buyruqlar:</b>\n"
+    "/new — yangi ish\n"
+    "/tasks — ishlarim\n"
+    "/today — bugungi ishlar\n"
+    "/settings — vaqt zonasi\n"
+    "/cancel — bekor qilish"
+)
+
+
+@router.message(CommandStart())
+async def cmd_start(message: Message, state: FSMContext, user: User) -> None:
+    await state.clear()
+    await message.answer(
+        f"👋 Salom, <b>{message.from_user.first_name}</b>!\n\n"
+        "Men ishlaringizni eslatib turaman ⏰\n"
+        "Nima qilmoqchi ekaningizni va qachonligini yozing. "
+        "Vaqti yaqinlashganda sizga xabar beraman.\n\n"
+        f"🌍 Vaqt zonangiz: {timezone_label(user.timezone)} "
+        "(⚙️ Sozlamalar bo'limida o'zgartirsa bo'ladi)\n\n" + HELP_TEXT,
+        reply_markup=main_menu(),
+    )
+
+
+@router.message(Command("help"))
+async def cmd_help(message: Message) -> None:
+    await message.answer(HELP_TEXT, reply_markup=main_menu())
+
+
+@router.message(Command("cancel"))
+async def cmd_cancel(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await message.answer("❌ Bekor qilindi.", reply_markup=main_menu())
+
+
+@router.callback_query(F.data == CANCEL)
+async def cb_cancel(call: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await safe_edit(call.message, "❌ Bekor qilindi.")
+    await call.answer()
+
+
+@router.callback_query(F.data == NOOP)
+async def cb_noop(call: CallbackQuery) -> None:
+    await call.answer()
