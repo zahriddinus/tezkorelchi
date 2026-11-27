@@ -44,6 +44,28 @@ async def create_task(
     return task
 
 
+async def update_task(
+    session: AsyncSession,
+    task: Task,
+    *,
+    title: str | None = None,
+    due_at: datetime | None = None,
+    offsets: list[int] | None = None,
+) -> Task:
+    """Faqat berilgan maydonlarni o'zgartiradi. offsets berilsa, eslatmalar qaytadan tuziladi."""
+    if title is not None:
+        task.title = title
+    if due_at is not None:
+        task.due_at = due_at
+    if offsets is not None:
+        task.reminders = [
+            Reminder(offset_minutes=m, remind_at=task.due_at - timedelta(minutes=m), sent=False)
+            for m in sorted(set(offsets), reverse=True)
+        ]
+    await session.commit()
+    return task
+
+
 async def get_task(session: AsyncSession, user_id: int, task_id: int) -> Task | None:
     result = await session.execute(
         select(Task).where(Task.id == task_id, Task.user_id == user_id)

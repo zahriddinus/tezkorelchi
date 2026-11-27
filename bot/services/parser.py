@@ -5,6 +5,7 @@ Tushunadigan formatlar:
     Doktorga borish ertaga 14:30
     Majlis 28.11 10:00
     Majlis 28.11.2026 soat 10:00
+    Uyga borish ertaga 22:30 da
 """
 
 import re
@@ -13,9 +14,10 @@ from datetime import date, datetime, timedelta
 TIME_PART = r"(?P<h>[01]?\d|2[0-3])[:.](?P<m>[0-5]\d)"
 DATE_PART = r"bugun|ertaga|indinga|\d{1,2}[./-]\d{1,2}(?:[./-]\d{2,4})?"
 
-TIME_RE = re.compile(rf"^{TIME_PART}$")
+# Alohida vaqt kiritilganda: "14:30", "14.30", "14 30", "1430", "9:05", "18"
+TIME_RE = re.compile(r"^(?:soat\s*)?(?P<h>\d{1,2})(?:\s*[:.,\s-]?\s*(?P<m>\d{2}))?$", re.IGNORECASE)
 QUICK_RE = re.compile(
-    rf"^(?P<title>.+?)\s+(?:(?P<date>{DATE_PART})\s+)?(?:soat\s+)?{TIME_PART}$",
+    rf"^(?P<title>.+?)\s+(?:(?P<date>{DATE_PART})\s+)?(?:soat\s+)?{TIME_PART}(?:\s*(?:da|ga))?$",
     re.IGNORECASE,
 )
 
@@ -23,11 +25,14 @@ WORD_DAYS = {"bugun": 0, "ertaga": 1, "indinga": 2}
 
 
 def parse_time(text: str) -> tuple[int, int] | None:
-    """'14:30' -> (14, 30)."""
+    """'14:30' -> (14, 30), '18' -> (18, 0). Noto'g'ri bo'lsa None."""
     match = TIME_RE.match(text.strip())
     if not match:
         return None
-    return int(match["h"]), int(match["m"])
+    hour, minute = int(match["h"]), int(match["m"] or 0)
+    if hour > 23 or minute > 59:
+        return None
+    return hour, minute
 
 
 def parse_date(text: str, today: date) -> date | None:

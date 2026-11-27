@@ -6,6 +6,8 @@ from aiogram.filters.callback_data import CallbackData
 CANCEL = "cancel"
 NOOP = "noop"
 OFFSETS_SAVE = "offsets_save"
+TIME_MANUAL = "time_manual"  # "O'zim kiritaman" tugmasi
+TIME_BACK = "time_back"      # qo'lda kiritishdan tayyor vaqtlarga qaytish
 
 
 class DateCb(CallbackData, prefix="date"):
@@ -30,6 +32,11 @@ class OffsetCb(CallbackData, prefix="off"):
 
 class TaskCb(CallbackData, prefix="task"):
     action: str  # view | done | delete | snooze
+    task_id: int
+
+
+class EditCb(CallbackData, prefix="edit"):
+    field: str  # menu | title | when | offsets
     task_id: int
 
 

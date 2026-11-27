@@ -1,4 +1,0 @@
-2026-11-26 16:49:13,486 | INFO | aiogram.dispatcher | Start polling
-2026-11-26 16:49:13,487 | INFO | bot.services.scheduler | Eslatmalar jarayoni ishga tushdi
-2026-11-26 16:49:13,598 | INFO | aiogram.dispatcher | Run polling for bot @tezkorelchi_bot id=9256211434 - 'Xabarchi bot'
-2026-11-26 16:49:39,748 | INFO | aiogram.event | Update id=156997305 is handled. Duration 389 ms by bot id=9256211434

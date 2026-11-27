@@ -12,9 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.db import repo
 from bot.db.models import User
-from bot.keyboards.callbacks import OFFSETS_SAVE, CalCb, DateCb, OffsetCb, TimeCb
+from bot.keyboards.callbacks import (
+    OFFSETS_SAVE, TIME_BACK, TIME_MANUAL, CalCb, DateCb, OffsetCb, TimeCb,
+)
 from bot.keyboards.inline import (
-    calendar_kb, cancel_kb, date_kb, offsets_kb, task_card_kb, time_kb,
+    calendar_kb, cancel_kb, date_kb, manual_time_kb, offsets_kb, task_card_kb, time_kb,
 )
 from bot.keyboards.reply import BTN_NEW
 from bot.services.parser import parse_date, parse_quick, parse_time
@@ -27,8 +29,8 @@ router = Router(name="new_task")
 
 MAX_TITLE_LEN = 200
 TIME_PRESETS = [(8, 0), (9, 0), (10, 0), (12, 0), (14, 0), (16, 0), (18, 0), (20, 0)]
-OFFSET_OPTIONS = [1440, 180, 60, 30, 10, 0]  # daqiqalarda
-DEFAULT_OFFSETS = [60, 10]
+OFFSET_OPTIONS = [1440, 180, 120, 60, 30, 15, 10, 0]  # daqiqalarda
+DEFAULT_OFFSETS = [120, 60, 15, 0]  # o'zgartirilmasa: 2 soat, 1 soat, 15 daqiqa oldin va aynan vaqtida
 
 
 async def _show(message: Message, text: str, kb, edit: bool) -> None:
@@ -64,7 +66,8 @@ async def ask_time(message: Message, state: FSMContext, user: User, edit: bool) 
     text = (
         f"📌 <b>{escape(data['title'])}</b>\n"
         f"📅 {fmt_date(day, now.date())}\n\n"
-        "🕑 <b>Soat nechida?</b>\nTanlang yoki yozing (masalan <code>14:30</code>)."
+        "🕑 <b>Soat nechida?</b>\n"
+        "Tayyor vaqtlardan tanlang yoki o'zingiz yozing (masalan <code>14:30</code>)."
     )
     await _show(message, text, time_kb(presets), edit)
 
@@ -100,7 +103,9 @@ async def set_time(message: Message, state: FSMContext, user: User, hour: int, m
     if due <= local_now(user.timezone):
         return False
 
-    await state.update_data(due=due.isoformat(), offsets=None)
+    await state.update_data(due=due.isoformat())
+    if "edit_task_id" not in data:  # tahrirlashda eski eslatmalar tanlovi saqlanib qoladi
+        await state.update_data(offsets=None)
     await ask_offsets(message, state, user, edit)
     return True
 
@@ -184,11 +189,35 @@ async def picked_time(call: CallbackQuery, callback_data: TimeCb, state: FSMCont
         await call.answer("Bu vaqt o'tib ketgan", show_alert=True)
 
 
+@router.callback_query(NewTask.time, F.data == TIME_MANUAL)
+async def manual_time(call: CallbackQuery, state: FSMContext, user: User) -> None:
+    data = await state.get_data()
+    day = date.fromisoformat(data["date"])
+    today = local_now(user.timezone).date()
+    await safe_edit(
+        call.message,
+        f"📌 <b>{escape(data['title'])}</b>\n"
+        f"📅 {fmt_date(day, today)}\n\n"
+        "⌨️ <b>Vaqtni yozing:</b>\n"
+        "Masalan: <code>14:30</code>, <code>9:15</code> yoki shunchaki <code>18</code>",
+        manual_time_kb(),
+    )
+    await call.answer()
+
+
+@router.callback_query(NewTask.time, F.data == TIME_BACK)
+async def manual_time_back(call: CallbackQuery, state: FSMContext, user: User) -> None:
+    await ask_time(call.message, state, user, edit=True)
+    await call.answer()
+
+
 @router.message(NewTask.time, F.text)
 async def typed_time(message: Message, state: FSMContext, user: User) -> None:
     parsed = parse_time(message.text)
     if parsed is None:
-        await message.answer("🤔 Vaqtni tushunmadim. Masalan: <code>14:30</code>")
+        await message.answer(
+            "🤔 Vaqtni tushunmadim. Masalan: <code>14:30</code>, <code>9:15</code> yoki <code>18</code>"
+        )
         return
 
     if not await set_time(message, state, user, *parsed, edit=False):
@@ -224,13 +253,22 @@ async def save_task(call: CallbackQuery, state: FSMContext, session: AsyncSessio
         await call.answer("Kamida bitta eslatma vaqtini tanlang", show_alert=True)
         return
 
-    task = await repo.create_task(session, user.id, data["title"], to_utc(due), offsets)
+    edit_task_id = data.get("edit_task_id")
+    if edit_task_id:  # mavjud ishni tahrirlash
+        task = await repo.get_task(session, user.id, edit_task_id)
+        if task is None:
+            await state.clear()
+            await safe_edit(call.message, "🤷 Bu ish topilmadi (o'chirilgan bo'lishi mumkin).")
+            await call.answer()
+            return
+        await repo.update_task(session, task, title=data["title"], due_at=to_utc(due), offsets=offsets)
+        header = "✏️ <b>O'zgartirildi!</b>"
+    else:  # yangi ish
+        task = await repo.create_task(session, user.id, data["title"], to_utc(due), offsets)
+        header = "✅ <b>Saqlandi!</b>"
+
     await state.clear()
-    await safe_edit(
-        call.message,
-        "✅ <b>Saqlandi!</b>\n\n" + task_card_text(task, user.timezone),
-        task_card_kb(task.id),
-    )
+    await safe_edit(call.message, f"{header}\n\n" + task_card_text(task, user.timezone), task_card_kb(task.id))
     await call.answer("Saqlandi ✅")
 
 

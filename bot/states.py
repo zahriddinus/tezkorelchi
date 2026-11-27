@@ -6,3 +6,8 @@ class NewTask(StatesGroup):
     date = State()     # sana
     time = State()     # soat
     offsets = State()  # qachon eslatish
+
+
+class EditTask(StatesGroup):
+    title = State()    # yangi nom kutilmoqda
+    # Sana/vaqt va eslatmalar NewTask qadamlari orqali o'zgartiriladi (state'da edit_task_id bo'ladi)

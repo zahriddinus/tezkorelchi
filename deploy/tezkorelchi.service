@@ -1,0 +1,16 @@
+[Unit]
+Description=Tezkorelchi - Telegram eslatma bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bot
+WorkingDirectory=/opt/tezkorelchi
+ExecStart=/opt/tezkorelchi/.venv/bin/python -m bot
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

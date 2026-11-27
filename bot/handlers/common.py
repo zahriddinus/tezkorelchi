@@ -1,7 +1,7 @@
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineQuery, Message
 
 from bot.keyboards.callbacks import CANCEL, NOOP
 from bot.keyboards.inline import timezone_label
@@ -64,3 +64,10 @@ async def cb_cancel(call: CallbackQuery, state: FSMContext) -> None:
 @router.callback_query(F.data == NOOP)
 async def cb_noop(call: CallbackQuery) -> None:
     await call.answer()
+
+
+@router.inline_query()
+async def inline_noop(query: InlineQuery) -> None:
+    """'✏️ Eski nomni tahrirlash' tugmasi matnni yozish maydoniga qo'yadi.
+    Inline natija kerak emas, shuning uchun bo'sh javob qaytaramiz."""
+    await query.answer([], cache_time=3600, is_personal=True)

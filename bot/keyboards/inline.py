@@ -6,8 +6,8 @@ from aiogram.types import InlineKeyboardMarkup
 
 from bot.db.models import Task
 from bot.keyboards.callbacks import (
-    CANCEL, NOOP, OFFSETS_SAVE,
-    CalCb, DateCb, OffsetCb, PageCb, TaskCb, TimeCb, TzCb,
+    CANCEL, NOOP, OFFSETS_SAVE, TIME_BACK, TIME_MANUAL,
+    CalCb, DateCb, EditCb, OffsetCb, PageCb, TaskCb, TimeCb, TzCb,
 )
 from bot.utils.timeutils import MONTHS, WEEKDAYS_SHORT, human_offset
 
@@ -76,7 +76,15 @@ def time_kb(presets: list[tuple[int, int]]) -> InlineKeyboardMarkup:
         Btn(text=f"{h:02d}:{m:02d}", callback_data=TimeCb(hour=h, minute=m).pack())
         for h, m in presets
     ]
-    return _kb(_chunks(buttons, 4) + [[CANCEL_BTN]])
+    return _kb(
+        _chunks(buttons, 4)
+        + [[Btn(text="⌨️ Boshqa vaqt kiritish", callback_data=TIME_MANUAL)]]
+        + [[CANCEL_BTN]]
+    )
+
+
+def manual_time_kb() -> InlineKeyboardMarkup:
+    return _kb([[Btn(text="⬅️ Orqaga", callback_data=TIME_BACK), CANCEL_BTN]])
 
 
 def offset_label(minutes: int) -> str:
@@ -104,9 +112,33 @@ def task_card_kb(task_id: int, back: bool = False) -> InlineKeyboardMarkup:
         Btn(text="✅ Bajarildi", callback_data=TaskCb(action="done", task_id=task_id).pack()),
         Btn(text="🗑 O'chirish", callback_data=TaskCb(action="delete", task_id=task_id).pack()),
     ]]
+    rows.append([Btn(text="✏️ Tahrirlash", callback_data=EditCb(field="menu", task_id=task_id).pack())])
     if back:
         rows.append([Btn(text="⬅️ Ro'yxatga", callback_data=PageCb(page=0).pack())])
     return _kb(rows)
+
+
+def edit_title_kb(current_title: str) -> InlineKeyboardMarkup:
+    """Tugma bosilganda joriy nom xabar yozish maydoniga qo'yiladi (oldida @bot_username bilan)."""
+    return _kb([
+        [Btn(text="✏️ Eski nomni tahrirlash", switch_inline_query_current_chat=current_title)],
+        [CANCEL_BTN],
+    ])
+
+
+def edit_menu_kb(task_id: int, title: str) -> InlineKeyboardMarkup:
+    def btn(text: str, field: str) -> Btn:
+        return Btn(text=text, callback_data=EditCb(field=field, task_id=task_id).pack())
+
+    return _kb([
+        [
+            # Bosilganda "@bot #<id> <nom>" yozish maydoniga qo'yiladi, foydalanuvchi tahrirlab yuboradi
+            Btn(text="📝 Nomini", switch_inline_query_current_chat=f"#{task_id} {title}"),
+            btn("🕑 Sana va vaqtni", "when"),
+        ],
+        [btn("🔔 Eslatmalarni", "offsets")],
+        [Btn(text="⬅️ Orqaga", callback_data=TaskCb(action="view", task_id=task_id).pack())],
+    ])
 
 
 def reminder_kb(task_id: int) -> InlineKeyboardMarkup:
