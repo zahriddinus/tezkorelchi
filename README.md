@@ -71,7 +71,13 @@ eski versiya avtomatik tiklanadi. Natijani GitHub'dagi **Actions** bo'limida ko'
 | Bazaning nusxasini kompyuterga olish | `bash deploy/backup.sh` |
 | Server loglari | `ssh -i ~/.ssh/oracle_tezkorelchi ubuntu@130.61.249.216 "journalctl -u tezkorelchi -f"` |
 
-Serverda har kuni 03:30 UTC da baza nusxasi olinadi (`/opt/tezkorelchi/backups`, 14 kunlik).
+**Zaxira nusxalar:**
+- har kuni 08:00 (Toshkent) da bot bazaning faylini adminga (`ADMIN_ID`) Telegram orqali yuboradi;
+- `/backup`: istalgan payt zaxira olish (faqat admin uchun);
+- serverda ham har kuni 03:30 UTC da nusxa olinadi (`/opt/tezkorelchi/backups`, 14 kunlik).
+
+**Monitoring:** GitHub Actions har soatda bot ishlayotganini tekshiradi
+([.github/workflows/health.yml](.github/workflows/health.yml)). Bot to'xtasa, emailga xabar keladi.
 Lokal `.env` da token izohga olingan: bitta token bilan ikki joyda bot ishlay olmaydi.
 
 ## Keyingi qadamlar

@@ -1,0 +1,46 @@
+name: Health check
+
+# Har soatda bot ishlayotganini tekshiradi.
+# Bot to'xtagan yoki server javob bermasa, workflow ❌ bo'ladi va GitHub emailga xabar yuboradi.
+on:
+  schedule:
+    - cron: "17 * * * *"  # har soatning 17-daqiqasida (soat boshidagi navbatdan qochish uchun)
+  workflow_dispatch:
+
+concurrency:
+  group: health
+  cancel-in-progress: true
+
+jobs:
+  health:
+    name: Bot ishlayaptimi?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: SSH sozlash
+        env:
+          HEALTH_SSH_KEY: ${{ secrets.HEALTH_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$HEALTH_SSH_KEY" > ~/.ssh/health_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/health_key ~/.ssh/known_hosts
+
+      # Bu kalit serverda faqat "systemctl is-active tezkorelchi" ni bajara oladi
+      - name: Tekshirish
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          for attempt in 1 2 3; do
+            out=$(ssh -i ~/.ssh/health_key -o BatchMode=yes -o ConnectTimeout=20 "$DEPLOY_HOST" 2>/dev/null || true)
+            [ "$out" = "OK" ] && { echo "✅ Bot ishlayapti"; exit 0; }
+            echo "Urinish $attempt: javob '${out:-yo'\''q}'"
+            sleep 20
+          done
+          echo "::error::❌ Bot ishlamayapti yoki server javob bermayapti! Oracle Console'da serverni tekshiring."
+          exit 1
+
+      - name: SSH kalitni o'chirish
+        if: always()
+        run: rm -f ~/.ssh/health_key
