@@ -56,6 +56,24 @@ bot/
 - Har bir eslatma `reminders` jadvalida alohida qator bo'ladi. `scheduler` har 30 soniyada
   vaqti kelgan eslatmalarni topib yuboradi. Bot qayta ishga tushsa ham eslatmalar yo'qolmaydi.
 
+## Server (Oracle Cloud)
+
+Bot `130.61.249.216` serverida `tezkorelchi` systemd xizmati sifatida 24/7 ishlaydi.
+Buyruqlar loyiha papkasida, Git Bash'da ishga tushiriladi:
+
+**Avtomatik deploy:** `main` ga push qilinsa, GitHub Actions kodni tekshiradi va serverga yuklaydi
+([.github/workflows/deploy.yml](.github/workflows/deploy.yml)). Yangi kod ishga tushmasa, serverda
+eski versiya avtomatik tiklanadi. Natijani GitHub'dagi **Actions** bo'limida ko'rish mumkin.
+
+| Vazifa | Buyruq |
+|---|---|
+| Qo'lda deploy (GitHub'siz) | `bash deploy/update.sh` |
+| Bazaning nusxasini kompyuterga olish | `bash deploy/backup.sh` |
+| Server loglari | `ssh -i ~/.ssh/oracle_tezkorelchi ubuntu@130.61.249.216 "journalctl -u tezkorelchi -f"` |
+
+Serverda har kuni 03:30 UTC da baza nusxasi olinadi (`/opt/tezkorelchi/backups`, 14 kunlik).
+Lokal `.env` da token izohga olingan: bitta token bilan ikki joyda bot ishlay olmaydi.
+
 ## Keyingi qadamlar
 
 - [ ] Ishni tahrirlash (nom / vaqt)

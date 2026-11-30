@@ -1,0 +1,62 @@
+name: Deploy
+
+# main ga push bo'lganda: avval kod tekshiriladi, keyin serverga yuklanadi.
+# Actions sahifasidan qo'lda ham ishga tushirsa bo'ladi (Run workflow).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Bir vaqtda faqat bitta deploy ishlaydi, navbatdagilari kutadi
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Kodni tekshirish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Kutubxonalarni o'rnatish
+        run: pip install -r requirements.txt pyflakes
+
+      - name: Xatolarni qidirish (pyflakes)
+        run: python -m pyflakes bot
+
+      - name: Bot yuklanishini tekshirish
+        run: python -c "from bot.handlers import get_root_router; get_root_router(); import bot.__main__"
+
+  deploy:
+    name: Serverga yuklash
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: SSH sozlash
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+
+      - name: Kodni serverga yuborish va botni yangilash
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          tar --exclude=.git --exclude=.github -czf - . \
+            | ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_HOST"
+
+      - name: SSH kalitni o'chirish
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
