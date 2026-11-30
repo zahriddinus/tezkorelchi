@@ -35,7 +35,8 @@ jobs:
           for attempt in 1 2 3; do
             out=$(ssh -i ~/.ssh/health_key -o BatchMode=yes -o ConnectTimeout=20 "$DEPLOY_HOST" 2>/dev/null || true)
             [ "$out" = "OK" ] && { echo "✅ Bot ishlayapti"; exit 0; }
-            echo "Urinish $attempt: javob '${out:-yo'\''q}'"
+            [ -z "$out" ] && out="(javob kelmadi)"
+            echo "Urinish $attempt: $out"
             sleep 20
           done
           echo "::error::❌ Bot ishlamayapti yoki server javob bermayapti! Oracle Console'da serverni tekshiring."
