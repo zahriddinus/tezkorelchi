@@ -65,10 +65,7 @@ chown -R "$APP_USER:$APP_USER" "$APP_DIR"
 chmod 600 "$APP_DIR/.env"
 
 echo "==> 6. Har kuni bazaning zaxira nusxasi (03:30 UTC, oxirgi 14 kun saqlanadi)"
-cat > /etc/cron.d/tezkorelchi-backup <<CRON
-30 3 * * * $APP_USER cd $APP_DIR && mkdir -p backups && .venv/bin/python -c "import sqlite3,datetime; sqlite3.connect('bot.db').backup(sqlite3.connect('backups/bot-'+str(datetime.date.today())+'.db'))" && find backups -name 'bot-*.db' -mtime +14 -delete
-CRON
-chmod 644 /etc/cron.d/tezkorelchi-backup
+install -m 644 -o root -g root "$APP_DIR/deploy/tezkorelchi-backup.cron" /etc/cron.d/tezkorelchi-backup
 
 echo "==> 7. GitHub Actions deploy skripti"
 install -m 755 -o root -g root "$APP_DIR/deploy/remote-deploy.sh" /usr/local/bin/tezkorelchi-deploy

@@ -1,0 +1,3 @@
+# Har kuni 03:30 UTC da bazaning zaxira nusxasi, oxirgi 14 kunlik saqlanadi.
+# Bu fayl /etc/cron.d/tezkorelchi-backup ga o'rnatiladi (setup.sh va har deploy'da).
+30 3 * * * bot cd /opt/tezkorelchi && mkdir -p backups && .venv/bin/python -c "import sqlite3,datetime; sqlite3.connect('bot.db').backup(sqlite3.connect('backups/bot-'+str(datetime.date.today())+'.db'))" && find backups -name 'bot-*.db' -mtime +14 -delete

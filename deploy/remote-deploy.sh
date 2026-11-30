@@ -13,18 +13,42 @@ SERVICE=tezkorelchi
 PY="$APP_DIR/.venv/bin/python"
 PIP="$APP_DIR/.venv/bin/pip"
 
+SERVICE_FILE=/etc/systemd/system/$SERVICE.service
+CRON_FILE=/etc/cron.d/tezkorelchi-backup
+SELF=/usr/local/bin/tezkorelchi-deploy
+
 STAGE=$(mktemp -d)
 OLD=$(mktemp -d)
 trap 'rm -rf "$STAGE" "$OLD"' EXIT
 
+# Server sozlama faylini yangilaydi (o'zgargan bo'lsa). Eskisi $OLD ga saqlanadi.
+sync_config() {
+    local src=$1 dst=$2 mode=$3
+    [ -f "$src" ] || return 0
+    cmp -s "$src" "$dst" && return 0
+    [ -f "$dst" ] && cp -a "$dst" "$OLD/$(basename "$dst").bak"
+    install -m "$mode" -o root -g root "$src" "$dst"
+    echo "    yangilandi: $dst"
+}
+
+RESTART_SINCE=""
+
+# Botni qayta ishga tushirib, "Run polling" chiqishini kutadi (kichik serverda ~15 soniya).
 restart_and_check() {
-    local since
-    since=$(date '+%Y-%m-%d %H:%M:%S')
+    local log
+    RESTART_SINCE=$(date '+%Y-%m-%d %H:%M:%S')
     systemctl restart "$SERVICE"
-    sleep 10
-    systemctl is-active --quiet "$SERVICE" || return 1
-    journalctl -u "$SERVICE" --since "$since" --no-pager | grep -q "Run polling" || return 1
-    ! journalctl -u "$SERVICE" --since "$since" --no-pager | grep -q "Traceback"
+    for _ in $(seq 1 60); do  # 2 daqiqagacha
+        sleep 2
+        log=$(journalctl -u "$SERVICE" --since "$RESTART_SINCE" --no-pager -o cat)
+        grep -q "Traceback" <<<"$log" && return 1
+        if grep -q "Run polling" <<<"$log"; then
+            sleep 3
+            systemctl is-active --quiet "$SERVICE"
+            return
+        fi
+    done
+    return 1
 }
 
 echo "==> 1. Yangi kod qabul qilinmoqda"
@@ -52,25 +76,43 @@ sudo -u "$APP_USER" "$PIP" install -q -r "$STAGE/requirements.txt"
 echo "==> 4. Yangi kod tekshirilmoqda"
 sudo -u "$APP_USER" bash -c "cd '$STAGE' && '$PY' -c 'from bot.handlers import get_root_router; get_root_router(); import bot.__main__'"
 
+NEW_SERVICE="$STAGE/deploy/$SERVICE.service"
+if [ -f "$NEW_SERVICE" ]; then
+    # Xavfsizlik: bot hech qachon root sifatida ishlamasin
+    grep -qx "User=$APP_USER" "$NEW_SERVICE" || { echo "XATO: $SERVICE.service da 'User=$APP_USER' bo'lishi shart"; exit 1; }
+    grep -q '^ExecStart=' "$NEW_SERVICE" || { echo "XATO: $SERVICE.service da ExecStart yo'q"; exit 1; }
+fi
+
 echo "==> 5. Kod almashtirilmoqda"
 rm -rf "$APP_DIR/bot"
 tar -C "$STAGE" -cf - . | tar -C "$APP_DIR" -xf -
 chown -R "$APP_USER:$APP_USER" "$APP_DIR"
 chmod 600 "$APP_DIR/.env"
 
-echo "==> 6. Bot qayta ishga tushirilmoqda"
+echo "==> 6. Server sozlamalari"
+sync_config "$APP_DIR/deploy/$SERVICE.service" "$SERVICE_FILE" 644
+sync_config "$APP_DIR/deploy/tezkorelchi-backup.cron" "$CRON_FILE" 644
+systemctl daemon-reload
+
+echo "==> 7. Bot qayta ishga tushirilmoqda"
 if restart_and_check; then
+    # Deploy skriptining o'zi oxirida yangilanadi: keyingi deploy'dan boshlab ishlaydi.
+    # install yangi fayl yaratadi, shuning uchun hozir ishlab turgan nusxaga ta'sir qilmaydi.
+    sync_config "$APP_DIR/deploy/remote-deploy.sh" "$SELF" 755
     echo "==> ✅ Muvaffaqiyatli! Bot yangi kod bilan ishlayapti."
     exit 0
 fi
 
 echo "==> ❌ Yangi kod bilan bot ishga tushmadi. Loglar:"
-journalctl -u "$SERVICE" -n 30 --no-pager -o cat | grep -v -E '[0-9]{8,}:[A-Za-z0-9_-]{30,}' || true
+journalctl -u "$SERVICE" --since "$RESTART_SINCE" -n 30 --no-pager -o cat | grep -v -E '[0-9]{8,}:[A-Za-z0-9_-]{30,}' || true
 
 echo "==> ↩️  Eski kod qaytarilmoqda"
 rm -rf "$APP_DIR/bot"
 cp -a "$OLD/bot" "$OLD/requirements.txt" "$APP_DIR/"
 chown -R "$APP_USER:$APP_USER" "$APP_DIR"
+[ -f "$OLD/$SERVICE.service.bak" ] && install -m 644 -o root -g root "$OLD/$SERVICE.service.bak" "$SERVICE_FILE"
+[ -f "$OLD/tezkorelchi-backup.bak" ] && install -m 644 -o root -g root "$OLD/tezkorelchi-backup.bak" "$CRON_FILE"
+systemctl daemon-reload
 sudo -u "$APP_USER" "$PIP" install -q -r "$APP_DIR/requirements.txt"
 if restart_and_check; then
     echo "==> Eski versiya tiklandi, bot ishlayapti."
