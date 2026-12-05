@@ -19,7 +19,8 @@ HELP_TEXT = (
     "• <code>Doktorga borish ertaga 14:30</code>\n"
     "• <code>Majlis 28.11 10:00</code>\n"
     "• <code>Dori ichish 21:00</code>\n\n"
-    "Keyin qachon eslatishni tanlaysiz. Masalan 1 kun, 1 soat yoki 10 daqiqa oldin.\n\n"
+    "Keyin qachon eslatishni tanlaysiz. O'zgartirmasangiz: 2 soat, 1 soat, "
+    "15 daqiqa oldin va aynan vaqtida eslataman.\n\n"
     "<b>Buyruqlar:</b>\n"
     "/new — yangi ish\n"
     "/tasks — ishlarim\n"
@@ -38,7 +39,9 @@ async def cmd_start(message: Message, state: FSMContext, user: User) -> None:
         "Nima qilmoqchi ekaningizni va qachonligini yozing. "
         "Vaqti yaqinlashganda sizga xabar beraman.\n\n"
         f"🌍 Vaqt zonangiz: {timezone_label(user.timezone)} "
-        "(⚙️ Sozlamalar bo'limida o'zgartirsa bo'ladi)\n\n" + HELP_TEXT,
+        "(⚙️ Sozlamalar bo'limida o'zgartirsa bo'ladi)\n\n" + HELP_TEXT + "\n\n"
+        "🔒 <i>Ishlaringiz faqat eslatma yuborish uchun saqlanadi "
+        "va boshqa hech kimga berilmaydi.</i>",
         reply_markup=main_menu(),
     )
 

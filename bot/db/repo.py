@@ -134,6 +134,38 @@ async def snooze(session: AsyncSession, task: Task, minutes: int) -> None:
     await session.commit()
 
 
+# ---------- Statistika (admin uchun) ----------
+
+async def get_stats(session: AsyncSession, day_start: datetime, week_start: datetime) -> dict[str, int]:
+    """day_start / week_start: UTC (naive). Barcha sonlar bitta lug'atda qaytadi."""
+    now = utcnow()
+
+    async def count(stmt) -> int:
+        return (await session.execute(stmt)).scalar_one()
+
+    return {
+        "users_total": await count(select(func.count(User.id))),
+        "users_today": await count(select(func.count(User.id)).where(User.created_at >= day_start)),
+        "users_week": await count(select(func.count(User.id)).where(User.created_at >= week_start)),
+        "users_with_tasks": await count(
+            select(func.count(func.distinct(Task.user_id))).where(Task.status == TaskStatus.ACTIVE)
+        ),
+        "tasks_active": await count(select(func.count(Task.id)).where(Task.status == TaskStatus.ACTIVE)),
+        "tasks_overdue": await count(
+            select(func.count(Task.id)).where(Task.status == TaskStatus.ACTIVE, Task.due_at <= now)
+        ),
+        "tasks_done": await count(select(func.count(Task.id)).where(Task.status == TaskStatus.DONE)),
+        "tasks_today": await count(select(func.count(Task.id)).where(Task.created_at >= day_start)),
+        "tasks_week": await count(select(func.count(Task.id)).where(Task.created_at >= week_start)),
+        "reminders_sent_today": await count(
+            select(func.count(Reminder.id)).where(
+                Reminder.sent.is_(True), Reminder.remind_at >= day_start, Reminder.remind_at <= now
+            )
+        ),
+        "reminders_pending": await count(select(func.count(Reminder.id)).where(Reminder.sent.is_(False))),
+    }
+
+
 # ---------- Eslatmalar (scheduler uchun) ----------
 
 async def get_due_reminders(session: AsyncSession, now: datetime, limit: int = 100) -> list[Reminder]:
