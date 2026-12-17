@@ -55,7 +55,8 @@ SOUND_HELP = (
 DIGEST_ABOUT = {
     "morning": (
         "☀️ <b>Ertalabki xulosa</b>\n\n"
-        "Har kuni bugungi ishlaringiz ro'yxatini yuboraman. Bugunga ish bo'lmasa, bezovta qilmayman."
+        "Har kuni kecha bajarilmay qolgan va bugun qilinadigan ishlar ro'yxatini yuboraman. "
+        "Aytadigan gap bo'lmasa, bezovta qilmayman."
     ),
     "evening": (
         "🌙 <b>Kechki xulosa</b>\n\n"

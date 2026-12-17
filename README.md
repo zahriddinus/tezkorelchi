@@ -69,7 +69,7 @@ bot/
   eslatma tanlash ekranida esa bitta ish uchun o'chiriladi.
 - **Takrorlanuvchi ishlar** (`utils/recurrence.py`): "har kuni", "har ish kuni", "har dushanba va juma", "har oy 5".
   Ish bitta qator bo'lib turadi, `due_at` doim navbatdagi vaqt. "Bajarildi" bosilsa yoki javobsiz qolsa, keyingisiga o'tadi.
-- **Xulosalar** (`services/digest.py`): ertalab 07:00 (bugungi ishlar) va kechqurun 21:00 (kun hisoboti, ertangi reja).
+- **Xulosalar** (`services/digest.py`): ertalab 07:00 (kecha bajarilmay qolgan va bugungi ishlar) va kechqurun 21:00 (kun hisoboti, ertangi reja).
   Takrorlanuvchi ishlarning o'tgan safarlari `occurrences` jadvalida saqlanadi.
   Aytadigan gap bo'lmasa yuborilmaydi.
 - **Ish nomini o'qib berish** (standart holatda o'chiq): eslatma ovozli xabar bo'lib keladi (`services/tts.py`,

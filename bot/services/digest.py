@@ -1,4 +1,4 @@
-"""Ertalabki xulosa (bugungi ishlar) va kechki xulosa (kun natijasi, ertangi ishlar).
+"""Ertalabki xulosa (kecha qolgan va bugungi ishlar) va kechki xulosa (kun natijasi, ertangi ishlar).
 
 Foydalanuvchi tanlagan vaqtda yuboriladi. Aytadigan gap bo'lmasa, xabar yuborilmaydi.
 """
@@ -52,15 +52,28 @@ def _day_bounds(now: datetime, tz: str) -> tuple[datetime, datetime, datetime]:
 
 
 async def morning_text(session: AsyncSession, user: User, now: datetime) -> str | None:
-    today, tomorrow, _ = _day_bounds(now, user.timezone)
+    tz = user.timezone
+    today, tomorrow, _ = _day_bounds(now, tz)
+    yesterday = to_utc(to_local(today, tz) - timedelta(days=1))
+
     tasks = await repo.list_active_tasks_between(session, user.id, today, tomorrow)
-    if not tasks:
+    results = await repo.list_day_results(session, user.id, yesterday, today)
+    missed = sorted(
+        [(due, title) for due, title, ok in results if not ok]
+        + _with_due(await repo.list_active_tasks_between(session, user.id, yesterday, today))
+    )
+    if not (tasks or missed):
         return None
 
-    greeting = "☀️ <b>Xayrli tong!</b>" if to_local(now, user.timezone).hour < 12 else "📅 <b>Salom!</b>"
-    lines = [f"{greeting} Bugun {len(tasks)} ta ishingiz bor:\n", *_task_lines(_with_due(tasks), user.timezone)]
-    if overdue := await repo.count_overdue(session, user.id, today):
-        lines.append(f"\n⚠️ Oldingi kunlardan bajarilmagan: {overdue} ta")
+    lines = ["☀️ <b>Xayrli tong!</b>" if to_local(now, tz).hour < 12 else "📅 <b>Salom!</b>"]
+    if missed:
+        lines += [f"\n❌ <b>Kecha bajarilmay qoldi</b> ({len(missed)} ta):", *_task_lines(missed, tz)]
+    if tasks:
+        lines += [f"\n📅 <b>Bugun qilinadi</b> ({len(tasks)} ta):", *_task_lines(_with_due(tasks), tz)]
+    else:
+        lines.append("\n📅 Bugunga rejalashtirilgan ish yo'q.")
+    if overdue := await repo.count_overdue(session, user.id, yesterday):
+        lines.append(f"\n⚠️ Undan oldingi kunlardan yana {overdue} ta ish bajarilmagan.")
     return "\n".join(lines)
 
 
