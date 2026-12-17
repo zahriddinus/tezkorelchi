@@ -21,7 +21,6 @@ VOICES = {  # kalit -> (Microsoft nomi, tugmadagi nomi)
 TIMEOUT = 10  # soniya
 PAUSE_AFTER_ERROR = 300  # xizmat ishlamasa, boshqa eslatmalarni ushlab turmaslik uchun
 
-RATE = "-8%"  # biroz sekinroq: shoshilmay, tabiiyroq eshitiladi
 
 # O'zbekcha ovozlar kirillchani o'qiy olmaydi, shuning uchun lotinchaga o'giramiz
 CYRILLIC = dict(zip(
@@ -50,14 +49,13 @@ def speech_text(title: str) -> str | None:
     if not any(ch.isalnum() for ch in title):
         return None
 
-    if " " not in title or title.lower().endswith("sh"):  # "Majlis", "Dori ichish"
-        return f"{title} vaqti keldi.\n\nEslatib qoʻyaman: {title} vaqti keldi."
-    return f"Eslatma: {title}.\n\nYana bir bor: {title}. Vaqti keldi."  # "Onamga telefon"
+    phrase = f"{title} vaqti keldi."
+    return f"{phrase} {phrase}"
 
 
 async def _synthesize(text: str, voice: str) -> bytes:
     audio = bytearray()
-    async for chunk in edge_tts.Communicate(text, voice, rate=RATE).stream():
+    async for chunk in edge_tts.Communicate(text, voice).stream():
         if chunk["type"] == "audio":
             audio += chunk["data"]
     return bytes(audio)
