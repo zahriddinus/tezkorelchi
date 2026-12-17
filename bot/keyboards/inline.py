@@ -210,11 +210,13 @@ def voice_kb(user: User) -> InlineKeyboardMarkup:
     ])
 
 
-def sound_tip_kb() -> InlineKeyboardMarkup:
-    return _kb([[
-        Btn(text="🔊 Ovozni o'rnatish", callback_data=SettingsCb(section="sound").pack()),
-        Btn(text="Kerak emas", callback_data=SettingsCb(section="nosound").pack()),
-    ]])
+def sound_tip_kb(with_voice: bool, with_dismiss: bool = True) -> InlineKeyboardMarkup:
+    rows = [[Btn(text="🔊 Budilnik ohangini o'rnatish", callback_data=SettingsCb(section="sound").pack())]]
+    if with_voice:
+        rows.insert(0, [Btn(text="🗣 Ish nomini o'qib bersin", callback_data=SettingsCb(section="voice_on").pack())])
+    if with_dismiss:
+        rows.append([Btn(text="Kerak emas", callback_data=SettingsCb(section="nosound").pack())])
+    return _kb(rows)
 
 
 def nag_kb(user: User) -> InlineKeyboardMarkup:

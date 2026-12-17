@@ -12,7 +12,7 @@ from bot.db.models import User
 from bot.keyboards.callbacks import NagCb, SettingsCb, TzCb, VoiceCb
 from bot.keyboards.inline import (
     NAG_COUNTS, NAG_INTERVALS, TIMEZONES, nag_kb, settings_kb, timezone_kb, timezone_label,
-    voice_kb,
+    sound_tip_kb, voice_kb,
 )
 from bot.keyboards.reply import BTN_SETTINGS
 from bot.services.tts import VOICES, speak_task
@@ -105,6 +105,20 @@ async def show_settings(message: Message, state: FSMContext, user: User) -> None
     await message.answer(settings_text(user), reply_markup=settings_kb())
 
 
+async def _send_voice_sample(message: Message, user: User) -> None:
+    sample = await speak_task("Dori ichish", user.voice)
+    if sample:
+        try:
+            await message.answer_voice(
+                BufferedInputFile(sample, "namuna.mp3"), caption="👆 Namuna: eslatmalar shunday o'qiladi."
+            )
+        except TelegramBadRequest:  # foydalanuvchi ovozli xabarlarni taqiqlagan
+            await message.answer(
+                "⚠️ Telegram sozlamalaringizda ovozli xabarlar taqiqlangan, "
+                "shuning uchun eslatmalar matn bo'lib keladi."
+            )
+
+
 @router.callback_query(SettingsCb.filter())
 async def open_section(
     call: CallbackQuery, callback_data: SettingsCb, session: AsyncSession, user: User
@@ -128,11 +142,24 @@ async def open_section(
             await call.message.answer(SOUND_HELP)
             await repo.set_sound_tips_left(session, user, 0)
             return  # tugmaga javob yuqorida berilgan
+        case "voice_on":  # ish saqlangandan keyingi taklifdagi tugma
+            await repo.set_voice(session, user, user.voice or next(iter(VOICES)))
+            await repo.set_sound_tips_left(session, user, 0)
+            await safe_edit(
+                call.message,
+                "✅ <b>Yoqildi!</b> Endi vaqti kelganda ish nomini o'qib beraman: ▶️ ni bosib eshitasiz.\n\n"
+                "Erkak ovoziga almashtirish yoki o'chirish: "
+                "<b>⚙️ Sozlamalar → 🗣 Ish nomini o'qib berish</b>",
+                sound_tip_kb(with_voice=False, with_dismiss=False),
+            )
+            await call.answer("✅ Yoqildi")
+            await _send_voice_sample(call.message, user)
+            return
         case "nosound":
             await repo.set_sound_tips_left(session, user, 0)
             await safe_edit(
                 call.message,
-                "👌 Mayli. Keyin kerak bo'lsa: <b>⚙️ Sozlamalar → 🔊 Budilnik ovozi</b>",
+                "👌 Mayli. Keyin kerak bo'lsa: <b>⚙️ Sozlamalar</b> da 🗣 va 🔊 tugmalari bor.",
             )
         case _:
             await safe_edit(call.message, settings_text(user), settings_kb())
@@ -178,14 +205,4 @@ async def set_voice(call: CallbackQuery, callback_data: VoiceCb, session: AsyncS
     await safe_edit(call.message, voice_text(user), voice_kb(user))
     await call.answer("✅ Saqlandi")
 
-    sample = await speak_task("Dori ichish", user.voice)
-    if sample:
-        try:
-            await call.message.answer_voice(
-                BufferedInputFile(sample, "namuna.mp3"), caption="👆 Namuna: eslatmalar shunday o'qiladi."
-            )
-        except TelegramBadRequest:  # foydalanuvchi ovozli xabarlarni taqiqlagan
-            await call.message.answer(
-                "⚠️ Telegram sozlamalaringizda ovozli xabarlar taqiqlangan, "
-                "shuning uchun eslatmalar matn bo'lib keladi."
-            )
+    await _send_voice_sample(call.message, user)
