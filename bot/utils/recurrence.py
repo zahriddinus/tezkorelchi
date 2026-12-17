@@ -102,13 +102,12 @@ def label(rule: str) -> str:
     return "Bir marta"
 
 
-def extract(text: str, today: date) -> tuple[str, str]:
-    """'Dori ichish har kuni 21:00' -> ('Dori ichish 21:00', 'daily'). Topilmasa (text, "")."""
+def find(text: str, today: date) -> tuple[str, int, int] | None:
+    """Matndan takrorlanishni topadi: (qoida, boshi, oxiri). 'dori har kuni 21:00' -> ('daily', 5, 13)."""
     match = _REPEAT_RE.search(text)
     if not match:
-        return text, ONCE
+        return None
 
-    rest = re.sub(r"\s+", " ", f"{text[:match.start()]} {text[match.end():]}").strip(" ,")
     if match["daily"]:
         rule = DAILY
     elif match["work"]:
@@ -120,4 +119,4 @@ def extract(text: str, today: date) -> tuple[str, str]:
         rule = weekly(today.weekday())
     else:
         rule = monthly(int(match["mday"] or today.day))
-    return rest, rule
+    return rule, match.start(), match.end()

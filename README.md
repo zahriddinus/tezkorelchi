@@ -53,7 +53,7 @@ bot/
 │   ├── digest.py        # ertalabki va kechki xulosa
 │   ├── heartbeat.py     # healthchecks.io signali
 │   ├── profile.py       # bot tavsifi va buyruqlar menyusi
-│   ├── parser.py        # "Doktor ertaga 14:30" kabi matnni tushunish
+│   ├── parser.py        # "Doktor ertaga 14:30" kabi matnni tushunish (testlari: tests/test_parser.py)
 │   ├── tts.py           # ish nomini ovozga aylantirish
 │   └── scheduler.py     # vaqti kelgan eslatmalarni yuborish
 └── utils/               # vaqt, takrorlanish qoidalari, matnlar, telegram yordamchilar

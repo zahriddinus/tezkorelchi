@@ -25,10 +25,13 @@ jobs:
           cache: pip
 
       - name: Kutubxonalarni o'rnatish
-        run: pip install -r requirements.txt pyflakes
+        run: pip install -r requirements.txt pyflakes pytest
 
       - name: Xatolarni qidirish (pyflakes)
         run: python -m pyflakes bot
+
+      - name: Testlar
+        run: python -m pytest -q tests
 
       - name: Bot yuklanishini tekshirish
         run: python -c "from bot.handlers import get_root_router; get_root_router(); import bot.__main__"
