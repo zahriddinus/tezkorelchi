@@ -14,4 +14,4 @@ class EditTask(StatesGroup):
 
 
 class Settings(StatesGroup):
-    digest_time = State()  # ertalabki xulosa vaqti yozilishi kutilmoqda
+    digest_time = State()  # xulosa vaqti yozilishi kutilmoqda

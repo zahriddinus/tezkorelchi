@@ -96,6 +96,7 @@ async def _finish_occurrence(
         await repo.advance_task(session, task)
     else:  # eski xabar: ish allaqachon keyingi safarga o'tgan
         await repo.drop_snoozed(session, task)
+    await repo.touch_done(session, task)
     await safe_edit(
         call.message,
         f"✅ <b>Bajarildi!</b>\n\n📌 {escape(task.title)}\n"

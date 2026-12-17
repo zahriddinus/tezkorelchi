@@ -57,7 +57,7 @@ class PageCb(CallbackData, prefix="page"):
 
 
 class SettingsCb(CallbackData, prefix="set"):
-    section: str  # main | tz | nag | sound | nosound | digest | digest_time | voice | voice_on (taklifdan)
+    section: str  # main | tz | nag | sound | nosound | voice | voice_on (taklifdan)
 
 
 class NagCb(CallbackData, prefix="nag"):
@@ -65,7 +65,13 @@ class NagCb(CallbackData, prefix="nag"):
     value: int
 
 
-class DigestCb(CallbackData, prefix="digest"):
+class DigestMenuCb(CallbackData, prefix="dgm"):
+    kind: str  # morning | evening
+    typing: bool = False  # "O'zim kiritaman"
+
+
+class DigestCb(CallbackData, prefix="dgs"):
+    kind: str
     hour: int  # -1 = o'chirish
 
 

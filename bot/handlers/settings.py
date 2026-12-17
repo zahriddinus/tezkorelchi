@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.db import repo
 from bot.db.models import User
-from bot.keyboards.callbacks import DigestCb, NagCb, SettingsCb, TzCb, VoiceCb
+from bot.keyboards.callbacks import DigestCb, DigestMenuCb, NagCb, SettingsCb, TzCb, VoiceCb
 from bot.keyboards.inline import (
     DIGEST_HOURS, DIGEST_OFF, NAG_COUNTS, NAG_INTERVALS, TIMEZONES, nag_kb, settings_kb, timezone_kb, timezone_label,
     digest_settings_kb, digest_time_kb, voice_choice_kb, voice_kb,
@@ -52,16 +52,26 @@ SOUND_HELP = (
 )
 
 
-def _digest_label(user: User) -> str:
-    return "o'chirilgan" if user.digest_hour == DIGEST_OFF else f"{user.digest_hour:02d}:{user.digest_minute:02d}"
-
-
-def digest_settings_text(user: User) -> str:
-    return (
+DIGEST_ABOUT = {
+    "morning": (
         "☀️ <b>Ertalabki xulosa</b>\n\n"
-        "Har kuni bugungi ishlaringiz ro'yxatini yuboraman. Bugunga ish bo'lmasa, bezovta qilmayman.\n\n"
-        f"Holati: <b>{_digest_label(user)}</b>\n\nSoat nechida yuboray?"
-    )
+        "Har kuni bugungi ishlaringiz ro'yxatini yuboraman. Bugunga ish bo'lmasa, bezovta qilmayman."
+    ),
+    "evening": (
+        "🌙 <b>Kechki xulosa</b>\n\n"
+        "Har kuni kechqurun bugun nima bajarilgani, nima qolgani va ertangi ishlaringizni yuboraman. "
+        "Aytadigan gap bo'lmasa, bezovta qilmayman."
+    ),
+}
+
+
+def _digest_label(user: User, kind: str) -> str:
+    hour, minute = repo.digest_time(user, kind)
+    return "o'chirilgan" if hour == DIGEST_OFF else f"{hour:02d}:{minute:02d}"
+
+
+def digest_settings_text(user: User, kind: str) -> str:
+    return f"{DIGEST_ABOUT[kind]}\n\nHolati: <b>{_digest_label(user, kind)}</b>\n\nSoat nechida yuboray?"
 
 
 def _voice_label(user: User) -> str:
@@ -89,7 +99,8 @@ def settings_text(user: User) -> str:
         f"🕑 Hozirgi vaqtingiz: <b>{local_now(user.timezone):%H:%M}</b>\n"
         f"🔁 Qat'iy rejim: <b>{nag}</b>\n"
         f"🗣 Ish nomini o'qib berish: <b>{_voice_label(user)}</b>\n"
-        f"☀️ Ertalabki xulosa: <b>{_digest_label(user)}</b>"
+        f"☀️ Ertalabki xulosa: <b>{_digest_label(user, 'morning')}</b>\n"
+        f"🌙 Kechki xulosa: <b>{_digest_label(user, 'evening')}</b>"
     )
 
 
@@ -148,15 +159,6 @@ async def open_section(
             await safe_edit(call.message, tz_text(user), timezone_kb(user.timezone))
         case "nag":
             await safe_edit(call.message, nag_text(user), nag_kb(user))
-        case "digest":
-            await safe_edit(call.message, digest_settings_text(user), digest_settings_kb(user))
-        case "digest_time":
-            await state.set_state(Settings.digest_time)
-            await safe_edit(
-                call.message,
-                "⌨️ <b>Xulosa soat nechida kelsin?</b>\n\nYozing, masalan: <code>07:45</code>",
-                digest_time_kb(),
-            )
         case "voice":
             await safe_edit(call.message, voice_text(user), voice_kb(user))
         case "sound":
@@ -242,15 +244,35 @@ async def set_voice(call: CallbackQuery, callback_data: VoiceCb, session: AsyncS
     await _send_voice_sample(call.message, user)
 
 
-@router.callback_query(DigestCb.filter())
-async def set_digest(
-    call: CallbackQuery, callback_data: DigestCb, session: AsyncSession, user: User
-) -> None:
-    if callback_data.hour not in (*DIGEST_HOURS, DIGEST_OFF):
+@router.callback_query(DigestMenuCb.filter(F.kind.in_(set(DIGEST_HOURS))))
+async def open_digest(call: CallbackQuery, callback_data: DigestMenuCb, state: FSMContext, user: User) -> None:
+    kind = callback_data.kind
+    if callback_data.typing:
+        await state.set_state(Settings.digest_time)
+        await state.set_data({"kind": kind})
+        example = "07:45" if kind == "morning" else "21:30"
+        await safe_edit(
+            call.message,
+            f"⌨️ <b>Xulosa soat nechida kelsin?</b>\n\nYozing, masalan: <code>{example}</code>",
+            digest_time_kb(kind),
+        )
+    else:
+        if await state.get_state() == Settings.digest_time:  # vaqt yozmasdan orqaga qaytdi
+            await state.clear()
+        await safe_edit(
+            call.message, digest_settings_text(user, kind), digest_settings_kb(kind, *repo.digest_time(user, kind))
+        )
+    await call.answer()
+
+
+@router.callback_query(DigestCb.filter(F.kind.in_(set(DIGEST_HOURS))))
+async def set_digest(call: CallbackQuery, callback_data: DigestCb, session: AsyncSession, user: User) -> None:
+    kind, hour = callback_data.kind, callback_data.hour
+    if hour not in (*DIGEST_HOURS[kind], DIGEST_OFF):
         await call.answer("Noma'lum soat", show_alert=True)
         return
-    await repo.set_digest_time(session, user, callback_data.hour)
-    await safe_edit(call.message, digest_settings_text(user), digest_settings_kb(user))
+    await repo.set_digest_time(session, user, kind, hour)
+    await safe_edit(call.message, digest_settings_text(user, kind), digest_settings_kb(kind, hour, 0))
     await call.answer("✅ Saqlandi")
 
 
@@ -258,15 +280,17 @@ async def set_digest(
     Settings.digest_time, F.text, ~F.text.startswith("/"), ~F.text.in_({BTN_NEW, BTN_TASKS, BTN_TODAY})
 )
 async def typed_digest_time(message: Message, state: FSMContext, session: AsyncSession, user: User) -> None:
+    kind = (await state.get_data())["kind"]
     parsed = parse_time(message.text)
     if parsed is None:
         await message.answer(
-            "🤔 Vaqtni tushunmadim. Masalan: <code>07:45</code> yoki <code>6:30</code>",
-            reply_markup=digest_time_kb(),
+            "🤔 Vaqtni tushunmadim. Masalan: <code>07:45</code> yoki <code>21:30</code>",
+            reply_markup=digest_time_kb(kind),
         )
         return
     await state.clear()
-    await repo.set_digest_time(session, user, *parsed)
+    await repo.set_digest_time(session, user, kind, *parsed)
     await message.answer(
-        "✅ <b>Saqlandi!</b>\n\n" + digest_settings_text(user), reply_markup=digest_settings_kb(user)
+        "✅ <b>Saqlandi!</b>\n\n" + digest_settings_text(user, kind),
+        reply_markup=digest_settings_kb(kind, *parsed),
     )

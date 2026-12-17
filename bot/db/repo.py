@@ -15,13 +15,32 @@ from bot.utils.timeutils import local_now, utcnow
 
 # ---------- Foydalanuvchilar ----------
 
+# Xulosa turi -> User ustunlarining boshi
+DIGEST_PREFIX = {"morning": "digest", "evening": "evening"}
+DEFAULT_DIGEST = {"morning": (7, 0), "evening": (21, 0)}
+
+
+def _apply_digest_time(user: User, kind: str, hour: int, minute: int) -> None:
+    prefix = DIGEST_PREFIX[kind]
+    now = local_now(user.timezone)
+    # Vaqt bugun hali kelmagan bo'lsa shu bugun, o'tib bo'lgan bo'lsa ertadan yuboriladi
+    passed = (now.hour, now.minute) >= (hour, minute)
+    setattr(user, f"{prefix}_hour", hour)
+    setattr(user, f"{prefix}_minute", minute)
+    setattr(user, f"{prefix}_date", now.date().isoformat() if passed else "")
+
+
+def digest_time(user: User, kind: str) -> tuple[int, int]:
+    prefix = DIGEST_PREFIX[kind]
+    return getattr(user, f"{prefix}_hour"), getattr(user, f"{prefix}_minute")
+
+
 async def get_or_create_user(session: AsyncSession, tg_user: TgUser, default_tz: str) -> User:
     user = await session.get(User, tg_user.id)
     if user is None:
-        user = User(
-            id=tg_user.id, full_name=tg_user.full_name, timezone=default_tz,
-            digest_date=local_now(default_tz).date().isoformat(),  # birinchi xulosa ertadan boshlab
-        )
+        user = User(id=tg_user.id, full_name=tg_user.full_name, timezone=default_tz)
+        _apply_digest_time(user, "morning", *DEFAULT_DIGEST["morning"])
+        _apply_digest_time(user, "evening", *DEFAULT_DIGEST["evening"])
         session.add(user)
         try:
             await session.commit()
@@ -56,17 +75,15 @@ async def update_nag_settings(
     await session.commit()
 
 
-async def set_digest_time(session: AsyncSession, user: User, hour: int, minute: int = 0) -> None:
-    user.digest_hour, user.digest_minute = hour, minute
-    now = local_now(user.timezone)
-    # Vaqt bugun hali kelmagan bo'lsa shu bugun, o'tib bo'lgan bo'lsa ertadan yuboriladi
-    passed = (now.hour, now.minute) >= (hour, minute)
-    user.digest_date = now.date().isoformat() if passed else ""
+async def set_digest_time(
+    session: AsyncSession, user: User, kind: str, hour: int, minute: int = 0
+) -> None:
+    _apply_digest_time(user, kind, hour, minute)
     await session.commit()
 
 
-async def set_digest_date(session: AsyncSession, user: User, day: str) -> None:
-    user.digest_date = day
+async def set_digest_date(session: AsyncSession, user: User, kind: str, day: str) -> None:
+    setattr(user, f"{DIGEST_PREFIX[kind]}_date", day)
     await session.commit()
 
 
@@ -74,17 +91,22 @@ async def get_timezones(session: AsyncSession) -> list[str]:
     return list((await session.execute(select(User.timezone).distinct())).scalars())
 
 
-async def get_digest_users(session: AsyncSession, tz: str, local: datetime, window: int) -> list[User]:
+async def get_digest_users(
+    session: AsyncSession, kind: str, tz: str, local: datetime, window: int
+) -> list[User]:
     """Xulosa vaqti oxirgi `window` daqiqa ichida kelgan va bugun hali olmaganlar."""
+    hour, minute, sent_date = (
+        getattr(User, f"{DIGEST_PREFIX[kind]}_{part}") for part in ("hour", "minute", "date")
+    )
     now = local.hour * 60 + local.minute
-    chosen = User.digest_hour * 60 + User.digest_minute
+    chosen = hour * 60 + minute
     result = await session.execute(
         select(User).where(
             User.timezone == tz,
-            User.digest_hour >= 0,
+            hour >= 0,
             chosen > now - window,
             chosen <= now,
-            User.digest_date != local.date().isoformat(),
+            sent_date != local.date().isoformat(),
         )
     )
     return list(result.scalars())
@@ -275,8 +297,24 @@ async def count_overdue(session: AsyncSession, user_id: int, before: datetime) -
     return result.scalar_one()
 
 
+async def count_done(session: AsyncSession, user_id: int, start: datetime, end: datetime) -> int:
+    result = await session.execute(
+        select(func.count(Task.id)).where(
+            Task.user_id == user_id, Task.done_at >= start, Task.done_at < end
+        )
+    )
+    return result.scalar_one()
+
+
+async def touch_done(session: AsyncSession, task: Task) -> None:
+    """Takrorlanuvchi ish bajarildi: ish faol qoladi, faqat vaqti belgilanadi."""
+    task.done_at = utcnow()
+    await session.commit()
+
+
 async def mark_done(session: AsyncSession, task: Task) -> None:
     task.status = TaskStatus.DONE
+    task.done_at = utcnow()
     # To'g'ridan-to'g'ri DELETE: scheduler shu orada qo'shgan takror ham o'chadi
     await session.execute(
         delete(Reminder).where(Reminder.task_id == task.id, Reminder.sent.is_(False))

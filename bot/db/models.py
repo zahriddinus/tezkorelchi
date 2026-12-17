@@ -29,10 +29,13 @@ class User(Base):
     nag_count: Mapped[int] = mapped_column(Integer, default=5)
     # Ish nomini o'qib beradigan ovoz (services/tts.py dagi kalit), bo'sh = o'chirilgan
     voice: Mapped[str] = mapped_column(String(16), default="")
-    # Ertalabki xulosa soati (foydalanuvchi vaqtida), -1 = o'chirilgan
-    digest_hour: Mapped[int] = mapped_column(Integer, default=6)
+    # Xulosalar vaqti (foydalanuvchi vaqtida), soat -1 = o'chirilgan. date: oxirgi yuborilgan kun
+    digest_hour: Mapped[int] = mapped_column(Integer, default=7)
     digest_minute: Mapped[int] = mapped_column(Integer, default=0)
-    digest_date: Mapped[str] = mapped_column(String(10), default="")  # oxirgi xulosa kuni: 2026-12-17
+    digest_date: Mapped[str] = mapped_column(String(10), default="")
+    evening_hour: Mapped[int] = mapped_column(Integer, default=21)
+    evening_minute: Mapped[int] = mapped_column(Integer, default=0)
+    evening_date: Mapped[str] = mapped_column(String(10), default="")
     # Budilnik ovozi haqidagi taklif yana necha marta ko'rsatiladi
     sound_tips_left: Mapped[int] = mapped_column(Integer, default=3)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
@@ -48,6 +51,8 @@ class Task(Base):
     title: Mapped[str] = mapped_column(String(255))
     due_at: Mapped[datetime] = mapped_column(DateTime, index=True)  # UTC
     status: Mapped[str] = mapped_column(String(16), default=TaskStatus.ACTIVE, index=True)
+    # Oxirgi marta bajarilgan vaqt (takrorlanuvchi ishda ham), kechki xulosa uchun
+    done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     nag: Mapped[bool] = mapped_column(Boolean, default=True)  # shu ish uchun qat'iy rejim
     # Takrorlanish qoidasi (utils/recurrence.py), bo'sh = bir martalik. due_at doim navbatdagi vaqt
     recurrence: Mapped[str] = mapped_column(String(32), default="")

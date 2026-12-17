@@ -7,7 +7,7 @@ from aiogram.types import InlineKeyboardMarkup
 from bot.db.models import Task, User
 from bot.keyboards.callbacks import (
     CANCEL, NAG_TOGGLE, NOOP, OFFSETS_SAVE, TIME_BACK, TIME_MANUAL,
-    CalCb, DateCb, DigestCb, DoneCb, EditCb, NagCb, OffsetCb, PageCb, RepeatCb, SettingsCb, TaskCb, TimeCb, TzCb,
+    CalCb, DateCb, DigestCb, DigestMenuCb, DoneCb, EditCb, NagCb, OffsetCb, PageCb, RepeatCb, SettingsCb, TaskCb, TimeCb, TzCb,
     VoiceCb,
 )
 from bot.services.tts import VOICES
@@ -243,40 +243,43 @@ def settings_kb() -> InlineKeyboardMarkup:
         [Btn(text="🔁 Qat'iy rejim", callback_data=SettingsCb(section="nag").pack())],
         [Btn(text="🔊 Budilnik ovozi", callback_data=SettingsCb(section="sound").pack())],
         [Btn(text="🗣 Ish nomini o'qib berish", callback_data=SettingsCb(section="voice").pack())],
-        [Btn(text="☀️ Ertalabki xulosa", callback_data=SettingsCb(section="digest").pack())],
+        [
+            Btn(text="☀️ Ertalabki xulosa", callback_data=DigestMenuCb(kind="morning").pack()),
+            Btn(text="🌙 Kechki xulosa", callback_data=DigestMenuCb(kind="evening").pack()),
+        ],
     ])
 
 
-DIGEST_HOURS = [6, 7, 8, 9, 10]
+DIGEST_HOURS = {"morning": [6, 7, 8, 9, 10], "evening": [19, 20, 21, 22, 23]}
 DIGEST_OFF = -1
 
 
-def digest_settings_kb(user: User) -> InlineKeyboardMarkup:
-    def option(hour: int, label: str) -> Btn:
+def digest_settings_kb(kind: str, hour: int, minute: int) -> InlineKeyboardMarkup:
+    """hour, minute: hozir tanlangan vaqt."""
+    def option(value: int, label: str) -> Btn:
         return Btn(
-            text=("✅ " if hour == user.digest_hour and not user.digest_minute else "") + label,
-            callback_data=DigestCb(hour=hour).pack(),
+            text=("✅ " if (value, 0) == (hour, minute) else "") + label,
+            callback_data=DigestCb(kind=kind, hour=value).pack(),
         )
 
-    hours = [option(h, f"{h:02d}:00") for h in DIGEST_HOURS]
-    is_custom = user.digest_hour != DIGEST_OFF and (user.digest_minute or user.digest_hour not in DIGEST_HOURS)
+    is_custom = hour != DIGEST_OFF and (minute or hour not in DIGEST_HOURS[kind])
     custom = Btn(
-        text=f"✅ ⌨️ {user.digest_hour:02d}:{user.digest_minute:02d}" if is_custom else "⌨️ O'zim kiritaman",
-        callback_data=SettingsCb(section="digest_time").pack(),
+        text=f"✅ ⌨️ {hour:02d}:{minute:02d}" if is_custom else "⌨️ O'zim kiritaman",
+        callback_data=DigestMenuCb(kind=kind, typing=True).pack(),
     )
-    rows = _chunks([*hours, custom], 3)
+    rows = _chunks([*(option(h, f"{h:02d}:00") for h in DIGEST_HOURS[kind]), custom], 3)
     return _kb([*rows, [option(DIGEST_OFF, "🔕 O'chirilgan")], SETTINGS_BACK])
 
 
-def digest_time_kb() -> InlineKeyboardMarkup:
-    return _kb([[Btn(text="⬅️ Orqaga", callback_data=SettingsCb(section="digest").pack())]])
+def digest_time_kb(kind: str) -> InlineKeyboardMarkup:
+    return _kb([[Btn(text="⬅️ Orqaga", callback_data=DigestMenuCb(kind=kind).pack())]])
 
 
-def digest_kb() -> InlineKeyboardMarkup:
-    """Ertalabki xulosa xabari ostidagi tugmalar."""
+def digest_kb(kind: str) -> InlineKeyboardMarkup:
+    """Xulosa xabari ostidagi tugmalar."""
     return _kb([[
         Btn(text="📋 Ishlarim", callback_data=PageCb(page=0).pack()),
-        Btn(text="⏰ Vaqtini o'zgartirish", callback_data=SettingsCb(section="digest").pack()),
+        Btn(text="⏰ Vaqtini o'zgartirish", callback_data=DigestMenuCb(kind=kind).pack()),
     ]])
 
 

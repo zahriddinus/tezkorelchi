@@ -50,7 +50,7 @@ bot/
 ├── middlewares/db.py    # har bir handlerga session va user beradi
 ├── services/
 │   ├── backup.py        # kunlik zaxira
-│   ├── digest.py        # ertalabki xulosa
+│   ├── digest.py        # ertalabki va kechki xulosa
 │   ├── heartbeat.py     # healthchecks.io signali
 │   ├── profile.py       # bot tavsifi va buyruqlar menyusi
 │   ├── parser.py        # "Doktor ertaga 14:30" kabi matnni tushunish
@@ -69,7 +69,8 @@ bot/
   eslatma tanlash ekranida esa bitta ish uchun o'chiriladi.
 - **Takrorlanuvchi ishlar** (`utils/recurrence.py`): "har kuni", "har ish kuni", "har dushanba va juma", "har oy 5".
   Ish bitta qator bo'lib turadi, `due_at` doim navbatdagi vaqt. "Bajarildi" bosilsa yoki javobsiz qolsa, keyingisiga o'tadi.
-- **Ertalabki xulosa** (`services/digest.py`): standart 06:00 da, faqat bugunga ishi borlarga yuboriladi.
+- **Xulosalar** (`services/digest.py`): ertalab 07:00 (bugungi ishlar) va kechqurun 21:00 (kun natijasi, ertangi reja).
+  Aytadigan gap bo'lmasa yuborilmaydi.
 - **Ish nomini o'qib berish** (standart holatda o'chiq): eslatma ovozli xabar bo'lib keladi (`services/tts.py`,
   `edge-tts`). Xizmat ishlamasa, eslatma oddiy matn bo'lib ketadi.
 - Telegram vaqtincha ishlamasa, eslatma navbatda qoladi va keyingi tekshiruvda qayta yuboriladi.
