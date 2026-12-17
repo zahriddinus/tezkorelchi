@@ -46,7 +46,7 @@ class PageCb(CallbackData, prefix="page"):
 
 
 class SettingsCb(CallbackData, prefix="set"):
-    section: str  # main | tz | nag | sound | nosound | voice | voice_on
+    section: str  # main | tz | nag | sound | nosound | voice | voice_on (taklifdan)
 
 
 class NagCb(CallbackData, prefix="nag"):
@@ -56,6 +56,7 @@ class NagCb(CallbackData, prefix="nag"):
 
 class VoiceCb(CallbackData, prefix="voice"):
     name: str  # off yoki services/tts.py dagi kalit
+    tip: bool = False  # ish saqlangandan keyingi taklifdan bosilgan
 
 
 class TzCb(CallbackData, prefix="tz"):

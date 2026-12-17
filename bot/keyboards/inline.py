@@ -210,13 +210,25 @@ def voice_kb(user: User) -> InlineKeyboardMarkup:
     ])
 
 
-def sound_tip_kb(with_voice: bool, with_dismiss: bool = True) -> InlineKeyboardMarkup:
+def sound_tip_kb(with_voice: bool) -> InlineKeyboardMarkup:
     rows = [[Btn(text="🔊 Budilnik ohangini o'rnatish", callback_data=SettingsCb(section="sound").pack())]]
     if with_voice:
         rows.insert(0, [Btn(text="🗣 Ish nomini o'qib bersin", callback_data=SettingsCb(section="voice_on").pack())])
-    if with_dismiss:
-        rows.append([Btn(text="Kerak emas", callback_data=SettingsCb(section="nosound").pack())])
+    rows.append([Btn(text="Kerak emas", callback_data=SettingsCb(section="nosound").pack())])
     return _kb(rows)
+
+
+def voice_choice_kb(current: str) -> InlineKeyboardMarkup:
+    """Taklifdagi ovoz tanlovi. Tanlangandan keyin ham qoladi: ikkalasini eshitib solishtirsa bo'ladi."""
+    voices = [
+        Btn(text=("✅ " if name == current else "") + label, callback_data=VoiceCb(name=name, tip=True).pack())
+        for name, (_, label) in VOICES.items()
+    ]
+    last = (
+        Btn(text="🔊 Budilnik ohangini o'rnatish", callback_data=SettingsCb(section="sound").pack()) if current
+        else Btn(text="Kerak emas", callback_data=SettingsCb(section="nosound").pack())
+    )
+    return _kb([voices, [last]])
 
 
 def nag_kb(user: User) -> InlineKeyboardMarkup:

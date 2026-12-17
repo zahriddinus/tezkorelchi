@@ -12,7 +12,7 @@ from bot.db.models import User
 from bot.keyboards.callbacks import NagCb, SettingsCb, TzCb, VoiceCb
 from bot.keyboards.inline import (
     NAG_COUNTS, NAG_INTERVALS, TIMEZONES, nag_kb, settings_kb, timezone_kb, timezone_label,
-    sound_tip_kb, voice_kb,
+    voice_choice_kb, voice_kb,
 )
 from bot.keyboards.reply import BTN_SETTINGS
 from bot.services.tts import VOICES, speak_task
@@ -143,18 +143,11 @@ async def open_section(
             await repo.set_sound_tips_left(session, user, 0)
             return  # tugmaga javob yuqorida berilgan
         case "voice_on":  # ish saqlangandan keyingi taklifdagi tugma
-            await repo.set_voice(session, user, user.voice or next(iter(VOICES)))
-            await repo.set_sound_tips_left(session, user, 0)
             await safe_edit(
                 call.message,
-                "✅ <b>Yoqildi!</b> Endi vaqti kelganda ish nomini o'qib beraman: ▶️ ni bosib eshitasiz.\n\n"
-                "Erkak ovoziga almashtirish yoki o'chirish: "
-                "<b>⚙️ Sozlamalar → 🗣 Ish nomini o'qib berish</b>",
-                sound_tip_kb(with_voice=False, with_dismiss=False),
+                "🗣 <b>Qaysi ovoz o'qib bersin?</b>\n\nTanlang, darrov namuna yuboraman.",
+                voice_choice_kb(user.voice),
             )
-            await call.answer("✅ Yoqildi")
-            await _send_voice_sample(call.message, user)
-            return
         case "nosound":
             await repo.set_sound_tips_left(session, user, 0)
             await safe_edit(
@@ -202,7 +195,17 @@ async def set_voice(call: CallbackQuery, callback_data: VoiceCb, session: AsyncS
         return
 
     await repo.set_voice(session, user, "" if name == "off" else name)
-    await safe_edit(call.message, voice_text(user), voice_kb(user))
+    if callback_data.tip and user.voice:
+        await repo.set_sound_tips_left(session, user, 0)
+        await safe_edit(
+            call.message,
+            f"✅ <b>Yoqildi: {_voice_label(user)}</b>\n\n"
+            "Vaqti kelganda ish nomini o'qib beraman: ▶️ ni bosib eshitasiz.\n"
+            "O'chirish: <b>⚙️ Sozlamalar → 🗣 Ish nomini o'qib berish</b>",
+            voice_choice_kb(user.voice),
+        )
+    else:
+        await safe_edit(call.message, voice_text(user), voice_kb(user))
     await call.answer("✅ Saqlandi")
 
     await _send_voice_sample(call.message, user)

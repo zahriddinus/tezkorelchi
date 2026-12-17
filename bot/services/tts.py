@@ -15,8 +15,8 @@ from edge_tts.exceptions import NoAudioReceived
 logger = logging.getLogger(__name__)
 
 VOICES = {  # kalit -> (Microsoft nomi, tugmadagi nomi)
-    "madina": ("uz-UZ-MadinaNeural", "👩 Ayol ovozi"),
-    "sardor": ("uz-UZ-SardorNeural", "👨 Erkak ovozi"),
+    "madina": ("uz-UZ-MadinaNeural", "👩 Madina"),
+    "sardor": ("uz-UZ-SardorNeural", "👨 Sardor"),
 }
 TIMEOUT = 10  # soniya
 PAUSE_AFTER_ERROR = 300  # xizmat ishlamasa, boshqa eslatmalarni ushlab turmaslik uchun
