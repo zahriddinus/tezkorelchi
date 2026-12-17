@@ -46,7 +46,7 @@ class PageCb(CallbackData, prefix="page"):
 
 
 class SettingsCb(CallbackData, prefix="set"):
-    section: str  # main | tz | nag | sound
+    section: str  # main | tz | nag | sound | nosound
 
 
 class NagCb(CallbackData, prefix="nag"):

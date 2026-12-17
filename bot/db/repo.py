@@ -46,6 +46,11 @@ async def update_nag_settings(
     await session.commit()
 
 
+async def set_sound_tips_left(session: AsyncSession, user: User, count: int) -> None:
+    user.sound_tips_left = count
+    await session.commit()
+
+
 # ---------- Ishlar ----------
 
 async def create_task(

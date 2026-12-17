@@ -196,6 +196,13 @@ def settings_kb() -> InlineKeyboardMarkup:
     ])
 
 
+def sound_tip_kb() -> InlineKeyboardMarkup:
+    return _kb([[
+        Btn(text="🔊 Ovozni o'rnatish", callback_data=SettingsCb(section="sound").pack()),
+        Btn(text="Kerak emas", callback_data=SettingsCb(section="nosound").pack()),
+    ]])
+
+
 def nag_kb(user: User) -> InlineKeyboardMarkup:
     def option(field: str, value: int, current: int, label: str) -> Btn:
         return Btn(

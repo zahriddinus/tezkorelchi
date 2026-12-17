@@ -16,7 +16,8 @@ from bot.keyboards.callbacks import (
     NAG_TOGGLE, OFFSETS_SAVE, TIME_BACK, TIME_MANUAL, CalCb, DateCb, OffsetCb, TimeCb,
 )
 from bot.keyboards.inline import (
-    calendar_kb, cancel_kb, date_kb, manual_time_kb, offsets_kb, task_card_kb, time_kb,
+    calendar_kb, cancel_kb, date_kb, manual_time_kb, offsets_kb, sound_tip_kb, task_card_kb,
+    time_kb,
 )
 from bot.keyboards.reply import BTN_NEW
 from bot.services.parser import parse_date, parse_quick, parse_time
@@ -30,6 +31,10 @@ router = Router(name="new_task")
 MAX_TITLE_LEN = 200
 TIME_PRESETS = [(8, 0), (9, 0), (10, 0), (12, 0), (14, 0), (16, 0), (18, 0), (20, 0)]
 OFFSET_OPTIONS = [1440, 180, 120, 60, 30, 15, 10, 0]  # daqiqalarda
+SOUND_TIP = (
+    "💡 <b>Ixtiyoriy:</b> eslatmalarim budilnik ovozi bilan kelishini xohlaysizmi?\n"
+    "Bir marta o'rnatasiz. O'rnatmasangiz ham, vaqtida eslataman."
+)
 DEFAULT_OFFSETS = [120, 60, 15, 0]  # o'zgartirilmasa: 2 soat, 1 soat, 15 daqiqa oldin va aynan vaqtida
 
 
@@ -292,6 +297,10 @@ async def save_task(call: CallbackQuery, state: FSMContext, session: AsyncSessio
     await state.clear()
     await safe_edit(call.message, f"{header}\n\n" + task_card_text(task, user.timezone), task_card_kb(task.id))
     await call.answer("Saqlandi ✅")
+
+    if not edit_task_id and user.sound_tips_left > 0:
+        await call.message.answer(SOUND_TIP, reply_markup=sound_tip_kb())
+        await repo.set_sound_tips_left(session, user, user.sound_tips_left - 1)
 
 
 @router.message(StateFilter(NewTask.date, NewTask.offsets), F.text)

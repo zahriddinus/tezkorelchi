@@ -80,7 +80,9 @@ async def show_settings(message: Message, state: FSMContext, user: User) -> None
 
 
 @router.callback_query(SettingsCb.filter())
-async def open_section(call: CallbackQuery, callback_data: SettingsCb, user: User) -> None:
+async def open_section(
+    call: CallbackQuery, callback_data: SettingsCb, session: AsyncSession, user: User
+) -> None:
     match callback_data.section:
         case "tz":
             await safe_edit(call.message, tz_text(user), timezone_kb(user.timezone))
@@ -92,6 +94,13 @@ async def open_section(call: CallbackQuery, callback_data: SettingsCb, user: Use
                 title="Budilnik",
                 performer="Xabarchi bot",
                 caption=SOUND_HELP,
+            )
+            await repo.set_sound_tips_left(session, user, 0)
+        case "nosound":
+            await repo.set_sound_tips_left(session, user, 0)
+            await safe_edit(
+                call.message,
+                "👌 Mayli. Keyin kerak bo'lsa: <b>⚙️ Sozlamalar → 🔊 Budilnik ovozi</b>",
             )
         case _:
             await safe_edit(call.message, settings_text(user), settings_kb())
