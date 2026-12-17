@@ -40,7 +40,7 @@ bot/
 │   ├── tasks.py         # ro'yxat, bugun, bajarildi / o'chirish / keyinroq
 │   ├── edit_task.py     # ishni tahrirlash
 │   └── settings.py      # vaqt zonasi, qat'iy rejim, budilnik ovozi
-├── assets/budilnik.mp3  # bildirishnoma uchun ovoz (5 soniya / 300 KB gacha)
+├── assets/*.mp3         # bildirishnoma uchun 5 ta ovoz (5 soniya / 300 KB gacha)
 ├── keyboards/
 │   ├── reply.py         # pastki menyu
 │   ├── inline.py        # inline tugmalar va kalendar

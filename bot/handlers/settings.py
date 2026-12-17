@@ -19,19 +19,27 @@ from bot.utils.timeutils import local_now
 router = Router(name="settings")
 
 # Telegram bildirishnoma ovozi talabi: 5 soniyagacha, 300 KB gacha
-ALARM_SOUND = Path(__file__).resolve().parent.parent / "assets" / "budilnik.mp3"
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
+SOUNDS = [  # (fayl, nomi)
+    ("budilnik.mp3", "Budilnik"),
+    ("qongiroq.mp3", "Qo'ng'iroq"),
+    ("marimba.mp3", "Marimba"),
+    ("sirena.mp3", "Sirena"),
+    ("mayin.mp3", "Mayin"),
+]
 
 SOUND_HELP = (
     "🔊 <b>Budilnik ovozi</b>\n\n"
-    "Shu ovozni faqat mening xabarlarimga qo'ysangiz, eslatmalar boshqa chatlardan ajralib turadi:\n\n"
-    "<b>1.</b> Shu xabar menyusini oching:\n"
+    "👆 Yuqoridagi 5 ta ovozni eshitib ko'ring va bittasini tanlang. "
+    "Uni faqat mening xabarlarimga qo'ysangiz, eslatmalar boshqa chatlardan ajralib turadi:\n\n"
+    "<b>1.</b> Yoqqan ovoz xabarining menyusini oching:\n"
     "   • Android: xabarning bo'sh joyiga bir marta bosing\n"
     "   • iPhone: xabarni bosib turing\n"
     "   • Kompyuter: sichqonchaning o'ng tugmasini bosing\n"
     "<b>2.</b> Menyudan <b>Save for Notifications</b> ni tanlang.\n"
     "<b>3.</b> Telefonda chat tepasidagi bot nomini bosing → <b>Notifications</b> → "
     "<b>Customize</b> → <b>Sound</b>.\n"
-    "<b>4.</b> Ro'yxatdan <b>Budilnik</b> ni tanlang.\n\n"
+    "<b>4.</b> Ro'yxatdan o'sha ovozni tanlang.\n\n"
     "<i>Tugma nomlari telefoningiz va Telegram tiliga qarab biroz farq qilishi mumkin. "
     "Telefon ovozsiz yoki «Bezovta qilmang» rejimida bo'lsa, ovoz chiqmaydi.</i>"
 )
@@ -89,13 +97,17 @@ async def open_section(
         case "nag":
             await safe_edit(call.message, nag_text(user), nag_kb(user))
         case "sound":
-            await call.message.answer_audio(
-                FSInputFile(ALARM_SOUND, filename="Budilnik.mp3"),
-                title="Budilnik",
-                performer="Xabarchi bot",
-                caption=SOUND_HELP,
-            )
+            await call.answer("Ovozlar yuborilyapti…")
+            for number, (file, name) in enumerate(SOUNDS, start=1):
+                await call.message.answer_audio(
+                    FSInputFile(ASSETS / file, filename=f"{name}.mp3"),
+                    title=name,
+                    performer=f"{number}-ovoz",
+                    disable_notification=True,
+                )
+            await call.message.answer(SOUND_HELP)
             await repo.set_sound_tips_left(session, user, 0)
+            return  # tugmaga javob yuqorida berilgan
         case "nosound":
             await repo.set_sound_tips_left(session, user, 0)
             await safe_edit(
