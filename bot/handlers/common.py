@@ -27,7 +27,7 @@ HELP_TEXT = (
     "15 daqiqa oldin va aynan vaqtida eslataman.\n\n"
     "🔁 Vaqti kelganda javob bermasangiz, yana bir necha marta eslataman. "
     "Buni ⚙️ Sozlamalarda o'zgartirsa yoki o'chirsa bo'ladi.\n\n"
-    "☀️ Har kuni ertalab 08:00 da bugungi ishlaringiz ro'yxatini yuboraman "
+    "☀️ Har kuni ertalab 06:00 da bugungi ishlaringiz ro'yxatini yuboraman "
     "(vaqtini Sozlamalarda o'zgartirasiz).\n\n"
     "<b>Buyruqlar:</b>\n"
     "/new — yangi ish\n"

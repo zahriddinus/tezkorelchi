@@ -16,7 +16,7 @@ NEW_COLUMNS = [
     ("users", "nag_count", "INTEGER NOT NULL DEFAULT 5"),
     ("users", "sound_tips_left", "INTEGER NOT NULL DEFAULT 3"),
     ("users", "voice", "VARCHAR(16) NOT NULL DEFAULT ''"),
-    ("users", "digest_hour", "INTEGER NOT NULL DEFAULT 8"),
+    ("users", "digest_hour", "INTEGER NOT NULL DEFAULT 6"),
     ("users", "digest_minute", "INTEGER NOT NULL DEFAULT 0"),
     ("users", "digest_date", "VARCHAR(10) NOT NULL DEFAULT ''"),
     ("tasks", "nag", "BOOLEAN NOT NULL DEFAULT TRUE"),

@@ -30,7 +30,7 @@ class User(Base):
     # Ish nomini o'qib beradigan ovoz (services/tts.py dagi kalit), bo'sh = o'chirilgan
     voice: Mapped[str] = mapped_column(String(16), default="")
     # Ertalabki xulosa soati (foydalanuvchi vaqtida), -1 = o'chirilgan
-    digest_hour: Mapped[int] = mapped_column(Integer, default=8)
+    digest_hour: Mapped[int] = mapped_column(Integer, default=6)
     digest_minute: Mapped[int] = mapped_column(Integer, default=0)
     digest_date: Mapped[str] = mapped_column(String(10), default="")  # oxirgi xulosa kuni: 2026-12-17
     # Budilnik ovozi haqidagi taklif yana necha marta ko'rsatiladi
