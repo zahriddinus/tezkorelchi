@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bot.db import repo
 from bot.db.models import Task, TaskStatus, User
 from bot.handlers.new_task import MAX_TITLE_LEN, ask_date, ask_offsets
+from bot.i18n import t
 from bot.keyboards.callbacks import EditCb
 from bot.keyboards.inline import edit_menu_kb, edit_title_kb, task_card_kb
 from bot.states import EditTask
@@ -45,7 +46,7 @@ async def edit_action(
 ) -> None:
     task = await repo.get_task(session, user.id, callback_data.task_id)
     if task is None or task.status != TaskStatus.ACTIVE:
-        await call.answer("Bu ishni tahrirlab bo'lmaydi (o'chirilgan yoki bajarilgan).", show_alert=True)
+        await call.answer(t("edit_impossible"), show_alert=True)
         return
 
     await state.clear()
@@ -54,8 +55,7 @@ async def edit_action(
         case "menu":
             await safe_edit(
                 call.message,
-                task_card_text(task, user.timezone) + "\n\n✏️ <b>Nimani o'zgartiramiz?</b>\n"
-                "<i>📝 Nomini bossangiz, nom yozish maydoniga chiqadi: tahrirlab yuboring.</i>",
+                f"{task_card_text(task, user.timezone)}\n\n{t('edit_menu')}",
                 edit_menu_kb(task.id, task.title),
             )
 
@@ -64,10 +64,7 @@ async def edit_action(
             await state.update_data(edit_task_id=task.id)
             await safe_edit(
                 call.message,
-                f"📌 Joriy nom: <code>{escape(task.title)}</code>\n"
-                "<i>(ustiga bossangiz nusxalanadi)</i>\n\n"
-                "📝 <b>Yangi nomini yozing</b> yoki <b>✏️ Eski nomni tahrirlash</b> "
-                "tugmasini bosing, shunda nom yozish maydoniga chiqadi.",
+                t("edit_title", title=escape(task.title)),
                 edit_title_kb(task.title),
             )
 
@@ -83,7 +80,7 @@ async def edit_action(
             if task.recurrence and due_at <= utcnow():
                 due_at = next_due_utc(task.recurrence, due_at, user.timezone, utcnow())
             if due_at <= utcnow():
-                await call.answer("Ish vaqti o'tib ketgan. Avval sana va vaqtni o'zgartiring.", show_alert=True)
+                await call.answer(t("edit_passed"), show_alert=True)
                 return
             await state.update_data(
                 edit_task_id=task.id,
@@ -106,20 +103,20 @@ async def rename_from_input(
     await state.clear()
     title = match["title"].strip()
     if not title:
-        await message.answer("📝 Nom bo'sh bo'lmasin.")
+        await message.answer(t("empty_title"))
         return
     if len(title) > MAX_TITLE_LEN:
-        await message.answer(f"✂️ Juda uzun. {MAX_TITLE_LEN} ta belgidan qisqaroq yozing.")
+        await message.answer(t("too_long", limit=MAX_TITLE_LEN))
         return
 
     task = await repo.get_task(session, user.id, int(match["id"]))
     if task is None or task.status != TaskStatus.ACTIVE:
-        await message.answer("🤷 Bu ish topilmadi (o'chirilgan yoki bajarilgan bo'lishi mumkin).")
+        await message.answer(t("task_not_found"))
         return
 
     await repo.update_task(session, task, title=title)
     await message.answer(
-        "✏️ <b>O'zgartirildi!</b>\n\n" + task_card_text(task, user.timezone),
+        f"{t('task_changed')}\n\n{task_card_text(task, user.timezone)}",
         reply_markup=task_card_kb(task),
     )
 
@@ -129,10 +126,10 @@ async def edit_title(message: Message, state: FSMContext, session: AsyncSession,
     # "✏️ Eski nomni tahrirlash" tugmasidan kelgan matn oldida "@bot_username" turadi
     title = BOT_MENTION_RE.sub("", message.text).strip()
     if not title:
-        await message.answer("📝 Nom bo'sh bo'lmasin. Yangi nomini yozing.")
+        await message.answer(t("empty_title"))
         return
     if len(title) > MAX_TITLE_LEN:
-        await message.answer(f"✂️ Juda uzun. {MAX_TITLE_LEN} ta belgidan qisqaroq yozing.")
+        await message.answer(t("too_long", limit=MAX_TITLE_LEN))
         return
 
     data = await state.get_data()
@@ -140,11 +137,11 @@ async def edit_title(message: Message, state: FSMContext, session: AsyncSession,
 
     task = await repo.get_task(session, user.id, data.get("edit_task_id", 0))
     if task is None:
-        await message.answer("🤷 Bu ish topilmadi (o'chirilgan bo'lishi mumkin).")
+        await message.answer(t("task_not_found"))
         return
 
     await repo.update_task(session, task, title=title)
     await message.answer(
-        "✏️ <b>O'zgartirildi!</b>\n\n" + task_card_text(task, user.timezone),
+        f"{t('task_changed')}\n\n{task_card_text(task, user.timezone)}",
         reply_markup=task_card_kb(task),
     )

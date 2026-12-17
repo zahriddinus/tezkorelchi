@@ -1,21 +1,25 @@
 from pathlib import Path
 
-from aiogram import F, Router
+from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import BufferedInputFile, CallbackQuery, FSInputFile, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bot.config import Config
 from bot.db import repo
 from bot.db.models import User
-from bot.keyboards.callbacks import DigestCb, DigestMenuCb, NagCb, SettingsCb, TzCb, VoiceCb
+from bot.handlers.common import start_text
+from bot.i18n import LANGUAGES, get_lang, set_lang, t
+from bot.keyboards.callbacks import DigestCb, DigestMenuCb, LangCb, NagCb, SettingsCb, TzCb, VoiceCb
 from bot.keyboards.inline import (
     DIGEST_HOURS, DIGEST_OFF, NAG_COUNTS, NAG_INTERVALS, TIMEZONES, nag_kb, settings_kb, timezone_kb, timezone_label,
-    digest_settings_kb, digest_time_kb, voice_choice_kb, voice_kb,
+    digest_settings_kb, digest_time_kb, lang_kb, voice_choice_kb, voice_kb,
 )
-from bot.keyboards.reply import BTN_NEW, BTN_SETTINGS, BTN_TASKS, BTN_TODAY
+from bot.keyboards.reply import BTN_NEW, BTN_SETTINGS, BTN_TASKS, BTN_TODAY, main_menu
 from bot.services.parser import parse_time
+from bot.services.profile import set_chat_commands
 from bot.services.tts import VOICES, speak_task
 from bot.states import Settings
 from bot.utils.telegram import safe_edit
@@ -25,110 +29,64 @@ router = Router(name="settings")
 
 # Telegram bildirishnoma ovozi talabi: 5 soniyagacha, 300 KB gacha
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
-SOUNDS = [  # (fayl, nomi). Mualliflik huquqi tugagan klassik ohanglar
-    ("elise.mp3", "Elizaga (Betxoven)"),
-    ("turk_marshi.mp3", "Turk marshi (Motsart)"),
-    ("vilgelm_tell.mp3", "Vilgelm Tell (Rossini)"),
-    ("betxoven_5.mp3", "5-simfoniya (Betxoven)"),
-    ("big_ben.mp3", "Big Ben soati"),
-]
+SOUNDS = ["elise", "turk_marshi", "vilgelm_tell", "betxoven_5", "big_ben"]  # huquqi tugagan klassik ohanglar
 
-_sound_ids: dict[str, str] = {}  # fayl -> Telegram file_id: har safar qayta yuklamaslik uchun
-
-SOUND_HELP = (
-    "🔊 <b>Budilnik ovozi</b>\n\n"
-    "👆 Yuqoridagi 5 ta ovozni eshitib ko'ring va bittasini tanlang. "
-    "Uni faqat mening xabarlarimga qo'ysangiz, eslatmalar boshqa chatlardan ajralib turadi:\n\n"
-    "<b>1.</b> Yoqqan ovoz xabarining menyusini oching:\n"
-    "   • Android: xabarning bo'sh joyiga bir marta bosing\n"
-    "   • iPhone: xabarni bosib turing\n"
-    "   • Kompyuter: sichqonchaning o'ng tugmasini bosing\n"
-    "<b>2.</b> Menyudan <b>Save for Notifications</b> ni tanlang.\n"
-    "<b>3.</b> Telefonda chat tepasidagi bot nomini bosing → <b>Notifications</b> → "
-    "<b>Customize</b> → <b>Sound</b>.\n"
-    "<b>4.</b> Ro'yxatdan o'sha ovozni tanlang.\n\n"
-    "<i>Tugma nomlari telefoningiz va Telegram tiliga qarab biroz farq qilishi mumkin. "
-    "Telefon ovozsiz yoki «Bezovta qilmang» rejimida bo'lsa, ovoz chiqmaydi.</i>"
-)
+# (til, fayl) -> Telegram file_id: har safar qayta yuklamaslik uchun. Nomi har tilda boshqa
+_sound_ids: dict[tuple[str, str], str] = {}
 
 
-DIGEST_ABOUT = {
-    "morning": (
-        "☀️ <b>Ertalabki xulosa</b>\n\n"
-        "Har kuni kecha bajarilmay qolgan va bugun qilinadigan ishlar ro'yxatini yuboraman. "
-        "Aytadigan gap bo'lmasa, bezovta qilmayman."
-    ),
-    "evening": (
-        "🌙 <b>Kechki xulosa</b>\n\n"
-        "Har kuni kechqurun kun hisobotini yuboraman: nechta ish rejada edi, nechtasi bajarildi, "
-        "nechtasi yo'q va ertaga nimalar bor. "
-        "Aytadigan gap bo'lmasa, bezovta qilmayman."
-    ),
-}
+def _state(value: str) -> str:
+    return t("state", value=value)
 
 
 def _digest_label(user: User, kind: str) -> str:
     hour, minute = repo.digest_time(user, kind)
-    return "o'chirilgan" if hour == DIGEST_OFF else f"{hour:02d}:{minute:02d}"
+    return t("state_off") if hour == DIGEST_OFF else f"{hour:02d}:{minute:02d}"
 
 
 def digest_settings_text(user: User, kind: str) -> str:
-    return f"{DIGEST_ABOUT[kind]}\n\nHolati: <b>{_digest_label(user, kind)}</b>\n\nSoat nechida yuboray?"
+    return "\n\n".join([t(f"digest_about_{kind}"), _state(_digest_label(user, kind)), t("digest_ask")])
 
 
 def _voice_label(user: User) -> str:
-    return VOICES[user.voice][1] if user.voice in VOICES else "o'chirilgan"
+    return t("voices").get(user.voice, t("state_off"))
 
 
 def voice_text(user: User) -> str:
-    return (
-        "🗣 <b>Ish nomini o'qib berish</b>\n\n"
-        "Ish vaqti kelganda eslatma ovozli xabar bo'lib keladi va ish nomini ikki marta o'qiydi. "
-        "Eshitish uchun ▶️ ni bosasiz.\n\n"
-        f"Holati: <b>{_voice_label(user)}</b>\n\n"
-        "<i>Yoqilsa, ish nomi ovozga aylantirish uchun Microsoft xizmatiga yuboriladi.</i>"
-    )
+    return "\n\n".join([t("voice_about"), _state(_voice_label(user)), t("voice_privacy")])
+
+
+def _now_row(user: User) -> str:
+    return t("row_now", value=f"{local_now(user.timezone):%H:%M}")
 
 
 def settings_text(user: User) -> str:
-    nag = (
-        f"har {user.nag_interval} daqiqada, {user.nag_count} martagacha"
-        if user.nag_enabled else "o'chirilgan"
-    )
-    return (
-        "⚙️ <b>Sozlamalar</b>\n\n"
-        f"🌍 Vaqt zonasi: <b>{timezone_label(user.timezone)}</b>\n"
-        f"🕑 Hozirgi vaqtingiz: <b>{local_now(user.timezone):%H:%M}</b>\n"
-        f"🔁 Qat'iy rejim: <b>{nag}</b>\n"
-        f"🗣 Ish nomini o'qib berish: <b>{_voice_label(user)}</b>\n"
-        f"☀️ Ertalabki xulosa: <b>{_digest_label(user, 'morning')}</b>\n"
-        f"🌙 Kechki xulosa: <b>{_digest_label(user, 'evening')}</b>"
-    )
+    nag = t("nag_value", interval=user.nag_interval, count=user.nag_count) if user.nag_enabled else t("state_off")
+    return "\n".join([
+        t("settings_title") + "\n",
+        t("row_lang", value=LANGUAGES[get_lang()]),
+        t("row_tz", value=timezone_label(user.timezone)),
+        _now_row(user),
+        t("row_nag", value=nag),
+        t("row_voice", value=_voice_label(user)),
+        t("row_morning", value=_digest_label(user, "morning")),
+        t("row_evening", value=_digest_label(user, "evening")),
+    ])
 
 
 def tz_text(user: User) -> str:
-    return (
-        f"🌍 Vaqt zonasi: <b>{timezone_label(user.timezone)}</b>\n"
-        f"🕑 Hozirgi vaqtingiz: <b>{local_now(user.timezone):%H:%M}</b>\n\n"
-        "Vaqt zonangizni tanlang:"
-    )
+    return f"{t('row_tz', value=timezone_label(user.timezone))}\n{_now_row(user)}\n\n{t('ask_tz')}"
 
 
 def nag_text(user: User) -> str:
-    text = (
-        "🔁 <b>Qat'iy rejim</b>\n\n"
-        "Ish vaqti kelganda javob bermasangiz, eslatmani takrorlayman. "
-        "Istalgan tugmani bossangiz, to'xtayman.\n\n"
+    state = (
+        t("nag_state_on", interval=user.nag_interval, count=user.nag_count)
+        if user.nag_enabled else t("nag_state_off")
     )
-    if user.nag_enabled:
-        return text + (
-            f"Holati: <b>yoqilgan</b>, har {user.nag_interval} daqiqada, "
-            f"{user.nag_count} martagacha."
-        )
-    return text + "Holati: <b>o'chirilgan</b>. Har bir eslatma faqat bir marta keladi."
+    return f"{t('nag_about')}\n\n{state}"
 
 
-@router.message(F.text == BTN_SETTINGS)
+@router.message(F.text.in_(BTN_SETTINGS))
 @router.message(Command("settings"))
 async def show_settings(message: Message, state: FSMContext, user: User) -> None:
     await state.clear()
@@ -136,17 +94,12 @@ async def show_settings(message: Message, state: FSMContext, user: User) -> None
 
 
 async def _send_voice_sample(message: Message, user: User) -> None:
-    sample = await speak_task("Dori ichish", user.voice)
+    sample = await speak_task(t("voice_sample_title"), user.voice, user.language)
     if sample:
         try:
-            await message.answer_voice(
-                BufferedInputFile(sample, "namuna.mp3"), caption="👆 Namuna: eslatmalar shunday o'qiladi."
-            )
+            await message.answer_voice(BufferedInputFile(sample, "namuna.mp3"), caption=t("voice_sample"))
         except TelegramBadRequest:  # foydalanuvchi ovozli xabarlarni taqiqlagan
-            await message.answer(
-                "⚠️ Telegram sozlamalaringizda ovozli xabarlar taqiqlangan, "
-                "shuning uchun eslatmalar matn bo'lib keladi."
-            )
+            await message.answer(t("voice_forbidden"))
 
 
 @router.callback_query(SettingsCb.filter())
@@ -157,6 +110,8 @@ async def open_section(
         await state.clear()
 
     match callback_data.section:
+        case "lang":
+            await safe_edit(call.message, t("row_lang", value=LANGUAGES[get_lang()]), lang_kb())
         case "tz":
             await safe_edit(call.message, tz_text(user), timezone_kb(user.timezone))
         case "nag":
@@ -164,45 +119,69 @@ async def open_section(
         case "voice":
             await safe_edit(call.message, voice_text(user), voice_kb(user))
         case "sound":
-            await call.answer("Ovozlar yuborilyapti…")
-            for number, (file, name) in enumerate(SOUNDS, start=1):
+            await call.answer(t("sounds_sending"))
+            for number, sound in enumerate(SOUNDS, start=1):
+                key, name = (get_lang(), sound), t("sounds")[sound]
                 sent = await call.message.answer_audio(
-                    _sound_ids.get(file) or FSInputFile(ASSETS / file, filename=f"{name}.mp3"),
+                    _sound_ids.get(key) or FSInputFile(ASSETS / f"{sound}.mp3", filename=f"{name}.mp3"),
                     title=name,
-                    performer=f"{number}-ovoz",
+                    performer=t("sound_number", n=number),
                     disable_notification=True,
                 )
                 if sent.audio:
-                    _sound_ids[file] = sent.audio.file_id
-            await call.message.answer(SOUND_HELP)
+                    _sound_ids[key] = sent.audio.file_id
+            await call.message.answer(t("sound_help"))
             await repo.set_sound_tips_left(session, user, 0)
             return  # tugmaga javob yuqorida berilgan
         case "voice_on":  # ish saqlangandan keyingi taklifdagi tugma
             await safe_edit(
                 call.message,
-                "🗣 <b>Qaysi ovoz o'qib bersin?</b>\n\nTanlang, darrov namuna yuboraman.",
+                t("voice_choose"),
                 voice_choice_kb(user.voice),
             )
         case "nosound":
             await repo.set_sound_tips_left(session, user, 0)
-            await safe_edit(
-                call.message,
-                "👌 Mayli. Keyin kerak bo'lsa: <b>⚙️ Sozlamalar</b> da 🗣 va 🔊 tugmalari bor.",
-            )
+            await safe_edit(call.message, t("tip_declined"))
         case _:
             await safe_edit(call.message, settings_text(user), settings_kb())
     await call.answer()
 
 
+@router.callback_query(LangCb.filter())
+async def choose_language(
+    call: CallbackQuery, callback_data: LangCb, bot: Bot, config: Config,
+    session: AsyncSession, user: User,
+) -> None:
+    code = callback_data.code
+    if code not in LANGUAGES:
+        await call.answer(t("unknown_value"), show_alert=True)
+        return
+
+    changed = code != user.language
+    await repo.set_language(session, user, code)
+    set_lang(code)
+    await safe_edit(
+        call.message, t("row_lang", value=LANGUAGES[code]), lang_kb(start=callback_data.start)
+    )
+    await call.answer(t("saved"))
+    if not changed:
+        return
+
+    # Pastki menyu faqat yangi xabar bilan almashadi
+    text = start_text(call.from_user.first_name, user) if callback_data.start else t("lang_changed")
+    await call.message.answer(text, reply_markup=main_menu())
+    await set_chat_commands(bot, config, user.id, code)
+
+
 @router.callback_query(TzCb.filter())
 async def set_tz(call: CallbackQuery, callback_data: TzCb, session: AsyncSession, user: User) -> None:
-    if callback_data.name not in dict(TIMEZONES):
-        await call.answer("Noma'lum vaqt zonasi", show_alert=True)
+    if callback_data.name not in TIMEZONES:
+        await call.answer(t("unknown_value"), show_alert=True)
         return
 
     await repo.set_timezone(session, user, callback_data.name)
     await safe_edit(call.message, tz_text(user), timezone_kb(user.timezone))
-    await call.answer("✅ Saqlandi")
+    await call.answer(t("saved"))
 
 
 @router.callback_query(NagCb.filter())
@@ -215,18 +194,18 @@ async def set_nag(call: CallbackQuery, callback_data: NagCb, session: AsyncSessi
     elif field == "count" and value in NAG_COUNTS:
         await repo.update_nag_settings(session, user, count=value)
     else:
-        await call.answer("Noma'lum qiymat", show_alert=True)
+        await call.answer(t("unknown_value"), show_alert=True)
         return
 
     await safe_edit(call.message, nag_text(user), nag_kb(user))
-    await call.answer("✅ Saqlandi")
+    await call.answer(t("saved"))
 
 
 @router.callback_query(VoiceCb.filter())
 async def set_voice(call: CallbackQuery, callback_data: VoiceCb, session: AsyncSession, user: User) -> None:
     name = callback_data.name
     if name != "off" and name not in VOICES:
-        await call.answer("Noma'lum ovoz", show_alert=True)
+        await call.answer(t("unknown_value"), show_alert=True)
         return
 
     await repo.set_voice(session, user, "" if name == "off" else name)
@@ -234,14 +213,12 @@ async def set_voice(call: CallbackQuery, callback_data: VoiceCb, session: AsyncS
         await repo.set_sound_tips_left(session, user, 0)
         await safe_edit(
             call.message,
-            f"✅ <b>Yoqildi: {_voice_label(user)}</b>\n\n"
-            "Vaqti kelganda ish nomini o'qib beraman: ▶️ ni bosib eshitasiz.\n"
-            "O'chirish: <b>⚙️ Sozlamalar → 🗣 Ish nomini o'qib berish</b>",
+            t("voice_enabled", voice=_voice_label(user)),
             voice_choice_kb(user.voice),
         )
     else:
         await safe_edit(call.message, voice_text(user), voice_kb(user))
-    await call.answer("✅ Saqlandi")
+    await call.answer(t("saved"))
 
     await _send_voice_sample(call.message, user)
 
@@ -255,7 +232,7 @@ async def open_digest(call: CallbackQuery, callback_data: DigestMenuCb, state: F
         example = "07:45" if kind == "morning" else "21:30"
         await safe_edit(
             call.message,
-            f"⌨️ <b>Xulosa soat nechida kelsin?</b>\n\nYozing, masalan: <code>{example}</code>",
+            t("digest_type", example=example),
             digest_time_kb(kind),
         )
     else:
@@ -271,28 +248,27 @@ async def open_digest(call: CallbackQuery, callback_data: DigestMenuCb, state: F
 async def set_digest(call: CallbackQuery, callback_data: DigestCb, session: AsyncSession, user: User) -> None:
     kind, hour = callback_data.kind, callback_data.hour
     if hour not in (*DIGEST_HOURS[kind], DIGEST_OFF):
-        await call.answer("Noma'lum soat", show_alert=True)
+        await call.answer(t("unknown_value"), show_alert=True)
         return
     await repo.set_digest_time(session, user, kind, hour)
     await safe_edit(call.message, digest_settings_text(user, kind), digest_settings_kb(kind, hour, 0))
-    await call.answer("✅ Saqlandi")
+    await call.answer(t("saved"))
 
 
 @router.message(
-    Settings.digest_time, F.text, ~F.text.startswith("/"), ~F.text.in_({BTN_NEW, BTN_TASKS, BTN_TODAY})
+    Settings.digest_time, F.text, ~F.text.startswith("/"), ~F.text.in_(BTN_NEW | BTN_TASKS | BTN_TODAY)
 )
 async def typed_digest_time(message: Message, state: FSMContext, session: AsyncSession, user: User) -> None:
     kind = (await state.get_data())["kind"]
     parsed = parse_time(message.text)
     if parsed is None:
         await message.answer(
-            "🤔 Vaqtni tushunmadim. Masalan: <code>07:45</code> yoki <code>21:30</code>",
-            reply_markup=digest_time_kb(kind),
+            t("digest_not_understood"), reply_markup=digest_time_kb(kind)
         )
         return
     await state.clear()
     await repo.set_digest_time(session, user, kind, *parsed)
     await message.answer(
-        "✅ <b>Saqlandi!</b>\n\n" + digest_settings_text(user, kind),
+        f"{t('task_saved')}\n\n{digest_settings_text(user, kind)}",
         reply_markup=digest_settings_kb(kind, *parsed),
     )

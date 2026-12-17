@@ -7,16 +7,19 @@ from aiogram.types import InlineKeyboardMarkup
 from bot.db.models import Task, User
 from bot.keyboards.callbacks import (
     CANCEL, NAG_TOGGLE, NOOP, OFFSETS_SAVE, TIME_BACK, TIME_MANUAL,
-    CalCb, DateCb, DigestCb, DigestMenuCb, DoneCb, EditCb, NagCb, OffsetCb, PageCb, RepeatCb, SettingsCb, TaskCb, TimeCb, TzCb,
+    CalCb, DateCb, DigestCb, DigestMenuCb, DoneCb, EditCb, LangCb, NagCb,
+    OffsetCb, PageCb, RepeatCb, SettingsCb, TaskCb, TimeCb, TzCb,
     VoiceCb,
 )
-from bot.services.tts import VOICES
+from bot.i18n import LANGUAGES, get_lang, t
 from bot.utils import recurrence
-from bot.utils.timeutils import MONTHS, WEEKDAYS_SHORT, human_offset
+from bot.utils.timeutils import human_offset
 
 SNOOZE_MINUTES = 10
 
-CANCEL_BTN = Btn(text="❌ Bekor qilish", callback_data=CANCEL)
+
+def _cancel_btn() -> Btn:
+    return Btn(text=t("btn_cancel"), callback_data=CANCEL)
 
 
 def _kb(rows: list[list[Btn]]) -> InlineKeyboardMarkup:
@@ -30,18 +33,18 @@ def _chunks(items: list, size: int) -> list[list]:
 # ---------- Yangi ish qo'shish ----------
 
 def cancel_kb() -> InlineKeyboardMarkup:
-    return _kb([[CANCEL_BTN]])
+    return _kb([[_cancel_btn()]])
 
 
 def date_kb() -> InlineKeyboardMarkup:
     return _kb([
         [
-            Btn(text="Bugun", callback_data=DateCb(value="today").pack()),
-            Btn(text="Ertaga", callback_data=DateCb(value="tomorrow").pack()),
-            Btn(text="Indinga", callback_data=DateCb(value="after").pack()),
+            Btn(text=t("today"), callback_data=DateCb(value="today").pack()),
+            Btn(text=t("tomorrow"), callback_data=DateCb(value="tomorrow").pack()),
+            Btn(text=t("after_tomorrow"), callback_data=DateCb(value="after").pack()),
         ],
-        [Btn(text="📅 Boshqa sana", callback_data=DateCb(value="calendar").pack())],
-        [CANCEL_BTN],
+        [Btn(text=t("btn_other_date"), callback_data=DateCb(value="calendar").pack())],
+        [_cancel_btn()],
     ])
 
 
@@ -53,10 +56,10 @@ def calendar_kb(year: int, month: int, today: date) -> InlineKeyboardMarkup:
     rows = [[
         Btn(text="·", callback_data=NOOP) if is_current
         else Btn(text="◀️", callback_data=CalCb(action="nav", year=prev_y, month=prev_m).pack()),
-        Btn(text=f"{MONTHS[month - 1].capitalize()} {year}", callback_data=NOOP),
+        Btn(text=f"{t('months_title')[month - 1]} {year}", callback_data=NOOP),
         Btn(text="▶️", callback_data=CalCb(action="nav", year=next_y, month=next_m).pack()),
     ]]
-    rows.append([Btn(text=w, callback_data=NOOP) for w in WEEKDAYS_SHORT])
+    rows.append([Btn(text=w, callback_data=NOOP) for w in t("weekdays_short")])
 
     for week in calendar.monthcalendar(year, month):
         row = []
@@ -70,7 +73,7 @@ def calendar_kb(year: int, month: int, today: date) -> InlineKeyboardMarkup:
                 ))
         rows.append(row)
 
-    rows.append([Btn(text="⬅️ Orqaga", callback_data=CalCb(action="back").pack()), CANCEL_BTN])
+    rows.append([Btn(text=t("btn_back"), callback_data=CalCb(action="back").pack()), _cancel_btn()])
     return _kb(rows)
 
 
@@ -81,17 +84,19 @@ def time_kb(presets: list[tuple[int, int]]) -> InlineKeyboardMarkup:
     ]
     return _kb(
         _chunks(buttons, 4)
-        + [[Btn(text="⌨️ Boshqa vaqt kiritish", callback_data=TIME_MANUAL)]]
-        + [[CANCEL_BTN]]
+        + [[Btn(text=t("btn_other_time"), callback_data=TIME_MANUAL)]]
+        + [[_cancel_btn()]]
     )
 
 
 def manual_time_kb() -> InlineKeyboardMarkup:
-    return _kb([[Btn(text="⬅️ Orqaga", callback_data=TIME_BACK), CANCEL_BTN]])
+    return _kb([[Btn(text=t("btn_back"), callback_data=TIME_BACK), _cancel_btn()]])
 
 
 def offset_label(minutes: int) -> str:
-    return "Aynan vaqtida" if minutes == 0 else f"{human_offset(minutes)} oldin"
+    if minutes == 0:
+        return t("btn_offset_exact")
+    return t("btn_offset_before", offset=human_offset(minutes))
 
 
 def offsets_kb(
@@ -108,14 +113,15 @@ def offsets_kb(
     rows = _chunks(buttons, 2)
     if nag is not None:
         rows.append([Btn(
-            text=f"{'✅' if nag else '▫️'} 🔁 Javob bermagunimcha takrorla",
+            text=f"{'✅' if nag else '▫️'} {t('btn_nag')}",
             callback_data=NAG_TOGGLE,
         )])
+    rule = recurrence.label(repeat)
     rows.append([Btn(
-        text=f"🔄 Takrorlanish: {recurrence.label(repeat).lower()}",
+        text=t("btn_repeat", rule=rule[0].lower() + rule[1:]),
         callback_data=RepeatCb(value="menu").pack(),
     )])
-    rows.append([Btn(text="💾 Saqlash", callback_data=OFFSETS_SAVE), CANCEL_BTN])
+    rows.append([Btn(text=t("btn_save"), callback_data=OFFSETS_SAVE), _cancel_btn()])
     return _kb(rows)
 
 
@@ -138,7 +144,7 @@ def repeat_kb(current: str, day: date) -> InlineKeyboardMarkup:
         )]
         for value, rule in repeat_options(day).items()
     ]
-    return _kb(rows + [[Btn(text="⬅️ Orqaga", callback_data=RepeatCb(value="back").pack())]])
+    return _kb(rows + [[Btn(text=t("btn_back"), callback_data=RepeatCb(value="back").pack())]])
 
 
 # ---------- Ishlar ----------
@@ -152,12 +158,12 @@ def _done_btn(task: Task, due: int | None = None) -> Btn:
         DoneCb(task_id=task.id, due=due_stamp(task) if due is None else due) if task.recurrence
         else TaskCb(action="done", task_id=task.id)
     )
-    return Btn(text="✅ Bajarildi", callback_data=data.pack())
+    return Btn(text=t("btn_done"), callback_data=data.pack())
 
 
 def _delete_btn(task: Task) -> Btn:
     return Btn(
-        text="🗑 Butunlay o'chirish" if task.recurrence else "🗑 O'chirish",
+        text=t("btn_delete_all" if task.recurrence else "btn_delete"),
         callback_data=TaskCb(action="delete", task_id=task.id).pack(),
     )
 
@@ -165,17 +171,17 @@ def _delete_btn(task: Task) -> Btn:
 def task_card_kb(task: Task, back: bool = False) -> InlineKeyboardMarkup:
     task_id = task.id
     rows = [[_done_btn(task), _delete_btn(task)]]
-    rows.append([Btn(text="✏️ Tahrirlash", callback_data=EditCb(field="menu", task_id=task_id).pack())])
+    rows.append([Btn(text=t("btn_edit"), callback_data=EditCb(field="menu", task_id=task_id).pack())])
     if back:
-        rows.append([Btn(text="⬅️ Ro'yxatga", callback_data=PageCb(page=0).pack())])
+        rows.append([Btn(text=t("btn_to_list"), callback_data=PageCb(page=0).pack())])
     return _kb(rows)
 
 
 def edit_title_kb(current_title: str) -> InlineKeyboardMarkup:
     """Tugma bosilganda joriy nom xabar yozish maydoniga qo'yiladi (oldida @bot_username bilan)."""
     return _kb([
-        [Btn(text="✏️ Eski nomni tahrirlash", switch_inline_query_current_chat=current_title)],
-        [CANCEL_BTN],
+        [Btn(text=t("btn_edit_old_title"), switch_inline_query_current_chat=current_title)],
+        [_cancel_btn()],
     ])
 
 
@@ -186,22 +192,22 @@ def edit_menu_kb(task_id: int, title: str) -> InlineKeyboardMarkup:
     return _kb([
         [
             # Bosilganda "@bot #<id> <nom>" yozish maydoniga qo'yiladi, foydalanuvchi tahrirlab yuboradi
-            Btn(text="📝 Nomini", switch_inline_query_current_chat=f"#{task_id} {title}"),
-            btn("🕑 Sana va vaqtni", "when"),
+            Btn(text=t("btn_edit_title"), switch_inline_query_current_chat=f"#{task_id} {title}"),
+            btn(t("btn_edit_when"), "when"),
         ],
-        [btn("🔔 Eslatmalarni", "offsets")],
-        [Btn(text="⬅️ Orqaga", callback_data=TaskCb(action="view", task_id=task_id).pack())],
+        [btn(t("btn_edit_offsets"), "offsets")],
+        [Btn(text=t("btn_back"), callback_data=TaskCb(action="view", task_id=task_id).pack())],
     ])
 
 
 def reminder_kb(task: Task, with_ack: bool = False, done_due: int | None = None) -> InlineKeyboardMarkup:
     task_id = task.id
-    ack = [Btn(text="👌 Ko'rdim", callback_data=TaskCb(action="ack", task_id=task_id).pack())]
+    ack = [Btn(text=t("btn_ack"), callback_data=TaskCb(action="ack", task_id=task_id).pack())]
     return _kb([
         [
             _done_btn(task, done_due),
             Btn(
-                text=f"⏰ {SNOOZE_MINUTES} daq keyin",
+                text=t("btn_snooze", n=SNOOZE_MINUTES),
                 callback_data=TaskCb(action="snooze", task_id=task_id).pack(),
             ),
         ],
@@ -234,18 +240,22 @@ def tasks_list_kb(tasks: list[Task], start: int, page: int, pages: int) -> Inlin
 
 NAG_INTERVALS = [2, 3, 5, 10]  # daqiqa
 NAG_COUNTS = [3, 5, 10]
-SETTINGS_BACK = [Btn(text="⬅️ Orqaga", callback_data=SettingsCb(section="main").pack())]
+
+
+def _settings_back() -> list[Btn]:
+    return [Btn(text=t("btn_back"), callback_data=SettingsCb(section="main").pack())]
 
 
 def settings_kb() -> InlineKeyboardMarkup:
     return _kb([
-        [Btn(text="🌍 Vaqt zonasi", callback_data=SettingsCb(section="tz").pack())],
-        [Btn(text="🔁 Qat'iy rejim", callback_data=SettingsCb(section="nag").pack())],
-        [Btn(text="🔊 Budilnik ovozi", callback_data=SettingsCb(section="sound").pack())],
-        [Btn(text="🗣 Ish nomini o'qib berish", callback_data=SettingsCb(section="voice").pack())],
+        [Btn(text=t("btn_lang"), callback_data=SettingsCb(section="lang").pack())],
+        [Btn(text=t("btn_tz"), callback_data=SettingsCb(section="tz").pack())],
+        [Btn(text=t("btn_nag_settings"), callback_data=SettingsCb(section="nag").pack())],
+        [Btn(text=t("btn_sound"), callback_data=SettingsCb(section="sound").pack())],
+        [Btn(text=t("btn_voice"), callback_data=SettingsCb(section="voice").pack())],
         [
-            Btn(text="☀️ Ertalabki xulosa", callback_data=DigestMenuCb(kind="morning").pack()),
-            Btn(text="🌙 Kechki xulosa", callback_data=DigestMenuCb(kind="evening").pack()),
+            Btn(text=t("btn_morning"), callback_data=DigestMenuCb(kind="morning").pack()),
+            Btn(text=t("btn_evening"), callback_data=DigestMenuCb(kind="evening").pack()),
         ],
     ])
 
@@ -264,22 +274,22 @@ def digest_settings_kb(kind: str, hour: int, minute: int) -> InlineKeyboardMarku
 
     is_custom = hour != DIGEST_OFF and (minute or hour not in DIGEST_HOURS[kind])
     custom = Btn(
-        text=f"✅ ⌨️ {hour:02d}:{minute:02d}" if is_custom else "⌨️ O'zim kiritaman",
+        text=f"✅ ⌨️ {hour:02d}:{minute:02d}" if is_custom else t("btn_type_time"),
         callback_data=DigestMenuCb(kind=kind, typing=True).pack(),
     )
     rows = _chunks([*(option(h, f"{h:02d}:00") for h in DIGEST_HOURS[kind]), custom], 3)
-    return _kb([*rows, [option(DIGEST_OFF, "🔕 O'chirilgan")], SETTINGS_BACK])
+    return _kb([*rows, [option(DIGEST_OFF, t("btn_off"))], _settings_back()])
 
 
 def digest_time_kb(kind: str) -> InlineKeyboardMarkup:
-    return _kb([[Btn(text="⬅️ Orqaga", callback_data=DigestMenuCb(kind=kind).pack())]])
+    return _kb([[Btn(text=t("btn_back"), callback_data=DigestMenuCb(kind=kind).pack())]])
 
 
 def digest_kb(kind: str) -> InlineKeyboardMarkup:
     """Xulosa xabari ostidagi tugmalar."""
     return _kb([[
-        Btn(text="📋 Ishlarim", callback_data=PageCb(page=0).pack()),
-        Btn(text="⏰ Vaqtini o'zgartirish", callback_data=DigestMenuCb(kind=kind).pack()),
+        Btn(text=t("menu_tasks"), callback_data=PageCb(page=0).pack()),
+        Btn(text=t("btn_digest_time"), callback_data=DigestMenuCb(kind=kind).pack()),
     ]])
 
 
@@ -288,17 +298,17 @@ def voice_kb(user: User) -> InlineKeyboardMarkup:
         return Btn(text=("✅ " if active else "") + label, callback_data=VoiceCb(name=name).pack())
 
     return _kb([
-        [option(name, label, user.voice == name) for name, (_, label) in VOICES.items()],
-        [option("off", "🔕 O'chirilgan", not user.voice)],
-        SETTINGS_BACK,
+        [option(name, label, user.voice == name) for name, label in t("voices").items()],
+        [option("off", t("btn_off"), not user.voice)],
+        _settings_back(),
     ])
 
 
 def sound_tip_kb(with_voice: bool) -> InlineKeyboardMarkup:
-    rows = [[Btn(text="🔊 Budilnik ohangini o'rnatish", callback_data=SettingsCb(section="sound").pack())]]
+    rows = [[Btn(text=t("btn_tip_sound"), callback_data=SettingsCb(section="sound").pack())]]
     if with_voice:
-        rows.insert(0, [Btn(text="🗣 Ish nomini o'qib bersin", callback_data=SettingsCb(section="voice_on").pack())])
-    rows.append([Btn(text="Kerak emas", callback_data=SettingsCb(section="nosound").pack())])
+        rows.insert(0, [Btn(text=t("btn_tip_voice"), callback_data=SettingsCb(section="voice_on").pack())])
+    rows.append([Btn(text=t("btn_not_needed"), callback_data=SettingsCb(section="nosound").pack())])
     return _kb(rows)
 
 
@@ -306,11 +316,11 @@ def voice_choice_kb(current: str) -> InlineKeyboardMarkup:
     """Taklifdagi ovoz tanlovi. Tanlangandan keyin ham qoladi: ikkalasini eshitib solishtirsa bo'ladi."""
     voices = [
         Btn(text=("✅ " if name == current else "") + label, callback_data=VoiceCb(name=name, tip=True).pack())
-        for name, (_, label) in VOICES.items()
+        for name, label in t("voices").items()
     ]
     last = (
-        Btn(text="🔊 Budilnik ohangini o'rnatish", callback_data=SettingsCb(section="sound").pack()) if current
-        else Btn(text="Kerak emas", callback_data=SettingsCb(section="nosound").pack())
+        Btn(text=t("btn_tip_sound"), callback_data=SettingsCb(section="sound").pack()) if current
+        else Btn(text=t("btn_not_needed"), callback_data=SettingsCb(section="nosound").pack())
     )
     return _kb([voices, [last]])
 
@@ -323,34 +333,46 @@ def nag_kb(user: User) -> InlineKeyboardMarkup:
         )
 
     rows = [[Btn(
-        text="🔕 O'chirish" if user.nag_enabled else "🔁 Yoqish",
+        text=t("btn_nag_off" if user.nag_enabled else "btn_nag_on"),
         callback_data=NagCb(field="enabled", value=int(not user.nag_enabled)).pack(),
     )]]
     if user.nag_enabled:
-        rows.append([option("interval", v, user.nag_interval, f"{v} daq") for v in NAG_INTERVALS])
-        rows.append([option("count", v, user.nag_count, f"{v} marta") for v in NAG_COUNTS])
-    return _kb(rows + [SETTINGS_BACK])
+        rows.append([option("interval", v, user.nag_interval, t("btn_minutes", n=v)) for v in NAG_INTERVALS])
+        rows.append([option("count", v, user.nag_count, t("btn_times", n=v)) for v in NAG_COUNTS])
+    return _kb(rows + [_settings_back()])
 
 
-TIMEZONES: list[tuple[str, str]] = [
-    ("Asia/Tashkent", "🇺🇿 Toshkent (UTC+5)"),
-    ("Asia/Almaty", "🇰🇿 Olmaota (UTC+5)"),
-    ("Asia/Dushanbe", "🇹🇯 Dushanbe (UTC+5)"),
-    ("Asia/Bishkek", "🇰🇬 Bishkek (UTC+6)"),
-    ("Europe/Moscow", "🇷🇺 Moskva (UTC+3)"),
-    ("Europe/Istanbul", "🇹🇷 Istanbul (UTC+3)"),
-    ("Asia/Dubai", "🇦🇪 Dubay (UTC+4)"),
-    ("Asia/Seoul", "🇰🇷 Seul (UTC+9)"),
-]
+def lang_kb(start: bool = False) -> InlineKeyboardMarkup:
+    """start: /start ostidagi tanlov, unda "Orqaga" tugmasi kerak emas."""
+    buttons = [
+        Btn(text=("✅ " if code == get_lang() else "") + label, callback_data=LangCb(code=code, start=start).pack())
+        for code, label in LANGUAGES.items()
+    ]
+    return _kb([buttons] if start else [*_chunks(buttons, 1), _settings_back()])
+
+
+TIMEZONES = {  # zona -> (bayroq, UTC farqi), shahar nomlari locales/ da
+    "Asia/Tashkent": ("🇺🇿", "UTC+5"),
+    "Asia/Almaty": ("🇰🇿", "UTC+5"),
+    "Asia/Dushanbe": ("🇹🇯", "UTC+5"),
+    "Asia/Bishkek": ("🇰🇬", "UTC+6"),
+    "Europe/Moscow": ("🇷🇺", "UTC+3"),
+    "Europe/Istanbul": ("🇹🇷", "UTC+3"),
+    "Asia/Dubai": ("🇦🇪", "UTC+4"),
+    "Asia/Seoul": ("🇰🇷", "UTC+9"),
+}
 
 
 def timezone_label(tz: str) -> str:
-    return dict(TIMEZONES).get(tz, tz)
+    if tz not in TIMEZONES:
+        return tz
+    flag, shift = TIMEZONES[tz]
+    return f"{flag} {t('timezones')[tz]} ({shift})"
 
 
 def timezone_kb(current: str) -> InlineKeyboardMarkup:
     buttons = [
-        Btn(text=("✅ " if tz == current else "") + label, callback_data=TzCb(name=tz).pack())
-        for tz, label in TIMEZONES
+        Btn(text=("✅ " if tz == current else "") + timezone_label(tz), callback_data=TzCb(name=tz).pack())
+        for tz in TIMEZONES
     ]
-    return _kb(_chunks(buttons, 2) + [SETTINGS_BACK])
+    return _kb(_chunks(buttons, 2) + [_settings_back()])

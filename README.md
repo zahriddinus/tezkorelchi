@@ -29,6 +29,8 @@ python -m bot
 bot/
 ├── __main__.py          # kirish nuqtasi: bot, dispatcher, scheduler
 ├── config.py            # .env dan sozlamalarni o'qish
+├── i18n.py              # tillar: t("kalit") joriy tildagi matnni beradi
+├── locales/             # matnlar: uz.py, ru.py, en.py
 ├── states.py            # FSM holatlari (yangi ish qo'shish qadamlari)
 ├── db/
 │   ├── models.py        # User, Task, Reminder jadvallari
@@ -40,7 +42,7 @@ bot/
 │   ├── new_task.py      # yangi ish: nom -> sana -> soat -> eslatmalar
 │   ├── tasks.py         # ro'yxat, bugun, bajarildi / o'chirish / keyinroq
 │   ├── edit_task.py     # ishni tahrirlash
-│   ├── settings.py      # vaqt zonasi, qat'iy rejim, budilnik ovozi, o'qib berish
+│   ├── settings.py      # til, vaqt zonasi, qat'iy rejim, budilnik ovozi, o'qib berish
 │   └── fallback.py      # eskirgan tugmalar
 ├── assets/*.mp3         # bildirishnoma uchun 5 ta ovoz (5 soniya / 300 KB gacha)
 ├── keyboards/
@@ -53,7 +55,7 @@ bot/
 │   ├── digest.py        # ertalabki va kechki xulosa
 │   ├── heartbeat.py     # healthchecks.io signali
 │   ├── profile.py       # bot tavsifi va buyruqlar menyusi
-│   ├── parser.py        # "Doktor ertaga 14:30" kabi matnni tushunish (testlari: tests/test_parser.py)
+│   ├── parser.py        # "Doktor ertaga 14:30" kabi matnni tushunish (3 tilda, testlari: tests/)
 │   ├── tts.py           # ish nomini ovozga aylantirish
 │   └── scheduler.py     # vaqti kelgan eslatmalarni yuborish
 └── utils/               # vaqt, takrorlanish qoidalari, matnlar, telegram yordamchilar
@@ -67,6 +69,9 @@ bot/
 - **Qat'iy rejim:** vaqti kelgan eslatmaga javob berilmasa, u takrorlanadi (standart: har 3 daqiqada,
   5 martagacha). Istalgan javob tugmasi takrorni to'xtatadi. Sozlamalarda hamma ishlar uchun,
   eslatma tanlash ekranida esa bitta ish uchun o'chiriladi.
+- **Tillar:** o'zbekcha, ruscha, inglizcha. Yangi foydalanuvchiga Telegram tiliga qarab tanlanadi, keyin `/start` ostida
+  yoki Sozlamalarda almashtiriladi. Matn o'zgartirilsa, uchala `locales/` faylida ham o'zgartiriladi:
+  `python -m pytest -q tests` bittasi tushib qolganini topadi. Yangi til qo'shish yo'li `bot/i18n.py` boshida yozilgan.
 - **Takrorlanuvchi ishlar** (`utils/recurrence.py`): "har kuni", "har ish kuni", "har dushanba va juma", "har oy 5".
   Ish bitta qator bo'lib turadi, `due_at` doim navbatdagi vaqt. "Bajarildi" bosilsa yoki javobsiz qolsa, keyingisiga o'tadi.
 - **Xulosalar** (`services/digest.py`): ertalab 07:00 (kecha bajarilmay qolgan va bugungi ishlar) va kechqurun 21:00 (kun hisoboti, ertangi reja).

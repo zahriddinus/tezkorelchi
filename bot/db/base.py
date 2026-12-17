@@ -11,6 +11,7 @@ logger = logging.getLogger(__name__)
 # NOT NULL ustunlarda DEFAULT bo'lishi shart: mavjud qatorlar ham,
 # deploy orqaga qaytarilganda eski kod ham ishlayverishi uchun.
 NEW_COLUMNS = [
+    ("users", "language", "VARCHAR(8) NOT NULL DEFAULT 'uz'"),
     ("users", "nag_enabled", "BOOLEAN NOT NULL DEFAULT TRUE"),
     ("users", "nag_interval", "INTEGER NOT NULL DEFAULT 3"),
     ("users", "nag_count", "INTEGER NOT NULL DEFAULT 5"),

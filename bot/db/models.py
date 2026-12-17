@@ -23,6 +23,7 @@ class User(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)  # Telegram ID
     full_name: Mapped[str] = mapped_column(String(255))
     timezone: Mapped[str] = mapped_column(String(64))
+    language: Mapped[str] = mapped_column(String(8), default="uz")  # bot/i18n.py dagi til
     # Qat'iy rejim: javob bermaguncha har nag_interval daqiqada, nag_count martagacha takrorlash
     nag_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     nag_interval: Mapped[int] = mapped_column(Integer, default=3)

@@ -1,17 +1,20 @@
 from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
 
-BTN_NEW = "➕ Yangi ish"
-BTN_TASKS = "📋 Ishlarim"
-BTN_TODAY = "📅 Bugun"
-BTN_SETTINGS = "⚙️ Sozlamalar"
+from bot.i18n import t, variants
+
+# Tugmalar hamma tilda taniladi: til almashganda eski klaviatura ekranda qolgan bo'lishi mumkin
+BTN_NEW = variants("menu_new")
+BTN_TASKS = variants("menu_tasks")
+BTN_TODAY = variants("menu_today")
+BTN_SETTINGS = variants("menu_settings")
 
 
 def main_menu() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text=BTN_NEW), KeyboardButton(text=BTN_TASKS)],
-            [KeyboardButton(text=BTN_TODAY), KeyboardButton(text=BTN_SETTINGS)],
+            [KeyboardButton(text=t("menu_new")), KeyboardButton(text=t("menu_tasks"))],
+            [KeyboardButton(text=t("menu_today")), KeyboardButton(text=t("menu_settings"))],
         ],
         resize_keyboard=True,
-        input_field_placeholder="Masalan: Doktorga borish ertaga 14:30",
+        input_field_placeholder=t("menu_placeholder"),
     )

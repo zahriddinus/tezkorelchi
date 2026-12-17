@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.db import repo
 from bot.db.models import Task, TaskStatus, User
+from bot.i18n import t
 from bot.keyboards.callbacks import DoneCb, PageCb, TaskCb
 from bot.keyboards.inline import SNOOZE_MINUTES, due_stamp, task_card_kb, tasks_list_kb
 from bot.keyboards.reply import BTN_TASKS, BTN_TODAY
@@ -22,10 +23,6 @@ from bot.utils.timeutils import fmt_dt, local_now, to_local, to_utc, utcnow
 router = Router(name="tasks")
 
 PAGE_SIZE = 8
-EMPTY_TEXT = (
-    "📭 Hozircha rejalashtirilgan ishlar yo'q.\n\n"
-    "Yangi ish qo'shish uchun <b>➕ Yangi ish</b> tugmasini bosing."
-)
 
 
 def _task_line(index: int, task: Task, tz: str) -> str:
@@ -38,22 +35,22 @@ async def render_tasks_page(
 ) -> tuple[str, InlineKeyboardMarkup | None]:
     total = await repo.count_active_tasks(session, user.id)
     if total == 0:
-        return EMPTY_TEXT, None
+        return t("tasks_empty"), None
 
     pages = math.ceil(total / PAGE_SIZE)
     page = max(0, min(page, pages - 1))
     start = page * PAGE_SIZE + 1
     tasks = await repo.list_active_tasks(session, user.id, PAGE_SIZE, page * PAGE_SIZE)
 
-    lines = [f"📋 <b>Ishlarim</b> ({total} ta)\n"]
-    lines += [_task_line(i, t, user.timezone) for i, t in enumerate(tasks, start=start)]
-    lines.append("\nBatafsil ko'rish uchun ishni tanlang 👇")
+    lines = [t("tasks_title", n=total) + "\n"]
+    lines += [_task_line(i, task, user.timezone) for i, task in enumerate(tasks, start=start)]
+    lines.append("\n" + t("tasks_footer"))
     return "\n".join(lines), tasks_list_kb(tasks, start, page, pages)
 
 
 # ---------- Ro'yxatlar ----------
 
-@router.message(F.text == BTN_TASKS)
+@router.message(F.text.in_(BTN_TASKS))
 @router.message(Command("tasks"))
 async def show_tasks(message: Message, state: FSMContext, session: AsyncSession, user: User) -> None:
     await state.clear()
@@ -68,7 +65,7 @@ async def tasks_page(call: CallbackQuery, callback_data: PageCb, session: AsyncS
     await call.answer()
 
 
-@router.message(F.text == BTN_TODAY)
+@router.message(F.text.in_(BTN_TODAY))
 @router.message(Command("today"))
 async def show_today(message: Message, state: FSMContext, session: AsyncSession, user: User) -> None:
     await state.clear()
@@ -78,11 +75,11 @@ async def show_today(message: Message, state: FSMContext, session: AsyncSession,
     )
 
     if not tasks:
-        await message.answer("☀️ Bugun uchun ishlar yo'q. Dam oling!")
+        await message.answer(t("today_empty"))
         return
 
-    lines = [f"📅 <b>Bugungi ishlar</b> ({len(tasks)} ta)\n"]
-    lines += [_task_line(i, t, user.timezone) for i, t in enumerate(tasks, start=1)]
+    lines = [t("today_title", n=len(tasks)) + "\n"]
+    lines += [_task_line(i, task, user.timezone) for i, task in enumerate(tasks, start=1)]
     await message.answer("\n".join(lines), reply_markup=tasks_list_kb(tasks, 1, 0, 1))
 
 
@@ -100,30 +97,30 @@ async def _finish_occurrence(
         await repo.mark_occurrence_done(session, task, due_at)
     await safe_edit(
         call.message,
-        f"✅ <b>Bajarildi!</b>\n\n📌 {escape(task.title)}\n"
-        f"🔄 Keyingisi: <b>{fmt_dt(to_local(task.due_at, user.timezone))}</b>",
+        f"{t('task_done')}\n\n📌 {escape(task.title)}\n"
+        + t("next_time", when=fmt_dt(to_local(task.due_at, user.timezone))),
     )
-    await call.answer("Barakalla! 👏")
+    await call.answer(t("well_done"))
 
 
 @router.callback_query(DoneCb.filter())
 async def recurring_done(call: CallbackQuery, callback_data: DoneCb, session: AsyncSession, user: User) -> None:
     task = await repo.get_task(session, user.id, callback_data.task_id)
     if task is None:
-        await call.answer("Bu ish topilmadi (o'chirilgan bo'lishi mumkin).", show_alert=True)
+        await call.answer(t("task_not_found"), show_alert=True)
     elif task.recurrence:
         await _finish_occurrence(call, session, user, task, callback_data.due)
     else:  # shu orada bir martalik qilib tahrirlangan
         await repo.mark_done(session, task)
-        await safe_edit(call.message, f"✅ <b>Bajarildi!</b>\n\n📌 <s>{escape(task.title)}</s>")
-        await call.answer("Barakalla! 👏")
+        await safe_edit(call.message, f"{t('task_done')}\n\n📌 <s>{escape(task.title)}</s>")
+        await call.answer(t("well_done"))
 
 
 @router.callback_query(TaskCb.filter())
 async def task_action(call: CallbackQuery, callback_data: TaskCb, session: AsyncSession, user: User) -> None:
     task = await repo.get_task(session, user.id, callback_data.task_id)
     if task is None:
-        await call.answer("Bu ish topilmadi (o'chirilgan bo'lishi mumkin).", show_alert=True)
+        await call.answer(t("task_not_found"), show_alert=True)
         return
 
     title = escape(task.title)
@@ -138,32 +135,33 @@ async def task_action(call: CallbackQuery, callback_data: TaskCb, session: Async
 
         case "done":
             await repo.mark_done(session, task)
-            await safe_edit(call.message, f"✅ <b>Bajarildi!</b>\n\n📌 <s>{title}</s>")
-            await call.answer("Barakalla! 👏")
+            await safe_edit(call.message, f"{t('task_done')}\n\n📌 <s>{title}</s>")
+            await call.answer(t("well_done"))
 
         case "delete":
             await repo.delete_task(session, task)
-            await safe_edit(call.message, f"🗑 O'chirildi: <s>{title}</s>")
-            await call.answer("O'chirildi")
+            await safe_edit(call.message, t("task_deleted", title=title))
+            await call.answer(t("task_deleted_alert"))
 
         case "ack":
             await repo.stop_repeats(session, task)
             await safe_edit(
                 call.message,
-                f"{message_html(call.message, f'📌 <b>{title}</b>')}\n\n👌 <i>Ko'rdingiz. Ish ro'yxatda qoldi.</i>",
+                f"{message_html(call.message, f'📌 <b>{title}</b>')}\n\n{t('acknowledged')}",
             )
-            await call.answer("Yaxshi, boshqa takrorlamayman 👌")
+            await call.answer(t("acknowledged_alert"))
 
         case "snooze":
             if task.status != TaskStatus.ACTIVE:
-                await call.answer("Bu ish allaqachon yopilgan.", show_alert=True)
+                await call.answer(t("task_closed"), show_alert=True)
                 return
             await repo.snooze(session, task, SNOOZE_MINUTES)
             await safe_edit(
                 call.message,
-                f"{message_html(call.message, f'📌 <b>{title}</b>')}\n\n⏰ <i>{SNOOZE_MINUTES} daqiqadan keyin yana eslataman.</i>",
+                f"{message_html(call.message, f'📌 <b>{title}</b>')}\n\n"
+                + t("snoozed", n=SNOOZE_MINUTES),
             )
-            await call.answer("Mayli 👌")
+            await call.answer(t("snoozed_alert"))
 
         case _:
             await call.answer()

@@ -3,34 +3,35 @@
 from html import escape
 
 from bot.db.models import Reminder, Task
+from bot.i18n import t
 from bot.utils import recurrence
 from bot.utils.timeutils import fmt_dt, human_offset, to_local, utcnow
 
 
 def reminder_label(offset: int | None, attempt: int = 0) -> str:
     if attempt > 0:
-        return "takroriy eslatma"
+        return t("label_repeat")
     if offset is None:
-        return "qayta eslatma"
+        return t("label_snooze")
     if offset == 0:
-        return "aynan vaqtida"
-    return f"{human_offset(offset)} oldin"
+        return t("label_exact")
+    return t("label_before", offset=human_offset(offset))
 
 
 def task_card_text(task: Task, tz: str) -> str:
     due = to_local(task.due_at, tz)
-    mark = "⚠️ <i>Vaqti o'tgan</i>\n" if task.due_at <= utcnow() else ""
+    mark = t("overdue_mark") + "\n" if task.due_at <= utcnow() else ""
     lines = [f"📌 <b>{escape(task.title)}</b>", f"🕑 {fmt_dt(due)}", mark]
     if task.recurrence:
         lines.insert(2, f"🔄 {recurrence.label(task.recurrence)}")
 
     pending = [r for r in task.reminders if not r.sent]
     if pending:
-        lines.append("🔔 <b>Eslatmalar:</b>")
+        lines.append(t("card_reminders"))
         for r in pending:
             lines.append(f"   • {fmt_dt(to_local(r.remind_at, tz))} — {reminder_label(r.offset_minutes, r.attempt)}")
         if task.nag and task.user.nag_enabled and any(not r.offset_minutes for r in pending):
-            lines.append("🔁 <i>Javob bermaguningizcha takrorlayman</i>")
+            lines.append(t("card_nag"))
     return "\n".join(lines).strip()
 
 
@@ -43,11 +44,11 @@ def reminder_message_text(reminder: Reminder, tz: str, is_last: bool = False) ->
         body += f"\n🔄 {recurrence.label(task.recurrence)}"
 
     if reminder.attempt > 0:
-        if is_last:
-            return f"🚨 <b>Oxirgi eslatma!</b>\n\n{body}\n\nBajardingizmi?"
-        return f"🔔 <b>{reminder.attempt + 1}-eslatma</b> (javobingizni kutyapman)\n\n{body}\n\nBajardingizmi?"
-    if reminder.offset_minutes is None:
-        return f"🔁 <b>Eslatma</b>\n\n{body}"
-    if reminder.offset_minutes == 0:
-        return f"⏰ <b>Vaqti keldi!</b>\n\n{body}\n\nBajardingizmi?"
-    return f"🔔 <b>{human_offset(reminder.offset_minutes)} qoldi</b>\n\n{body}"
+        header = t("remind_last") if is_last else t("remind_again", n=reminder.attempt + 1)
+    elif reminder.offset_minutes is None:
+        return f"{t('remind_snoozed')}\n\n{body}"
+    elif reminder.offset_minutes == 0:
+        header = t("remind_now")
+    else:
+        return f"{t('remind_before', offset=human_offset(reminder.offset_minutes))}\n\n{body}"
+    return f"{header}\n\n{body}\n\n{t('remind_question')}"

@@ -7,11 +7,7 @@ foydalanuvchiga esa uning vaqt zonasida ko'rsatiladi.
 from datetime import date, datetime, timedelta, UTC
 from zoneinfo import ZoneInfo
 
-MONTHS = [
-    "yanvar", "fevral", "mart", "aprel", "may", "iyun",
-    "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr",
-]
-WEEKDAYS_SHORT = ["Du", "Se", "Ch", "Pa", "Ju", "Sh", "Ya"]
+from bot.i18n import t
 
 
 def utcnow() -> datetime:
@@ -34,12 +30,12 @@ def to_local(utc_dt: datetime, tz: str) -> datetime:
 
 
 def fmt_date(d: date, today: date) -> str:
-    """'Bugun', 'Ertaga', '3-dekabr', '5-yanvar 2027'."""
+    """'Bugun', 'Ertaga', '3-dekabr', '5-yanvar 2027' (joriy tilda)."""
     if d == today:
-        return "Bugun"
+        return t("today")
     if d == today + timedelta(days=1):
-        return "Ertaga"
-    text = f"{d.day}-{MONTHS[d.month - 1]}"
+        return t("tomorrow")
+    text = t("date", day=d.day, month=t("months")[d.month - 1])
     if d.year != today.year:
         text += f" {d.year}"
     return text
@@ -55,11 +51,5 @@ def human_offset(minutes: int) -> str:
     """1440 -> '1 kun', 90 -> '1 soat 30 daqiqa'."""
     days, rest = divmod(minutes, 1440)
     hours, mins = divmod(rest, 60)
-    parts = []
-    if days:
-        parts.append(f"{days} kun")
-    if hours:
-        parts.append(f"{hours} soat")
-    if mins:
-        parts.append(f"{mins} daqiqa")
-    return " ".join(parts) or "0 daqiqa"
+    parts = [t(key, n=n) for key, n in (("days", days), ("hours", hours), ("minutes", mins)) if n]
+    return " ".join(parts) or t("minutes", n=0)

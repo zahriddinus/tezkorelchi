@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from bot.db import repo
 from bot.db.models import Task, User
+from bot.i18n import set_lang, t
 from bot.keyboards.inline import digest_kb
 from bot.utils.recurrence import next_due_utc
 from bot.utils.timeutils import to_local, to_utc, utcnow
@@ -37,12 +38,12 @@ def _task_lines(items: list[tuple[datetime, str]], tz: str) -> list[str]:
         title = full_title if len(full_title) <= MAX_TITLE else full_title[:MAX_TITLE - 1] + "…"
         lines.append(f"🕑 <b>{to_local(due, tz):%H:%M}</b> — {escape(title)}")
     if len(items) > MAX_LINES:
-        lines.append(f"… va yana {len(items) - MAX_LINES} ta")
+        lines.append(t("and_more", n=len(items) - MAX_LINES))
     return lines
 
 
 def _with_due(tasks: list[Task]) -> list[tuple[datetime, str]]:
-    return [(t.due_at, t.title) for t in tasks]
+    return [(task.due_at, task.title) for task in tasks]
 
 
 def _day_bounds(now: datetime, tz: str) -> tuple[datetime, datetime, datetime]:
@@ -65,15 +66,15 @@ async def morning_text(session: AsyncSession, user: User, now: datetime) -> str 
     if not (tasks or missed):
         return None
 
-    lines = ["☀️ <b>Xayrli tong!</b>" if to_local(now, tz).hour < 12 else "📅 <b>Salom!</b>"]
+    lines = [t("good_morning") if to_local(now, tz).hour < 12 else t("hello")]
     if missed:
-        lines += [f"\n❌ <b>Kecha bajarilmay qoldi</b> ({len(missed)} ta):", *_task_lines(missed, tz)]
+        lines += ["\n" + t("missed_yesterday", n=len(missed)), *_task_lines(missed, tz)]
     if tasks:
-        lines += [f"\n📅 <b>Bugun qilinadi</b> ({len(tasks)} ta):", *_task_lines(_with_due(tasks), tz)]
+        lines += ["\n" + t("todo_today", n=len(tasks)), *_task_lines(_with_due(tasks), tz)]
     else:
-        lines.append("\n📅 Bugunga rejalashtirilgan ish yo'q.")
+        lines.append("\n" + t("nothing_today"))
     if overdue := await repo.count_overdue(session, user.id, yesterday):
-        lines.append(f"\n⚠️ Undan oldingi kunlardan yana {overdue} ta ish bajarilmagan.")
+        lines.append("\n" + t("older_overdue", n=overdue))
     return "\n".join(lines)
 
 
@@ -89,11 +90,11 @@ async def evening_text(session: AsyncSession, user: User, now: datetime) -> str 
     active = await repo.list_active_tasks_between(session, user.id, today, tomorrow)
     extra = await repo.count_done_other_days(session, user.id, today, tomorrow)
 
-    later = [t for t in active if t.due_at > now]
+    later = [task for task in active if task.due_at > now]
     done = sorted((due, title) for due, title, ok in results if ok)
     missed = sorted(
         [(due, title) for due, title, ok in results if not ok]
-        + _with_due([t for t in active if t.due_at <= now])
+        + _with_due([task for task in active if task.due_at <= now])
     )
 
     plans = _with_due(await repo.list_active_tasks_between(session, user.id, tomorrow, after))
@@ -108,33 +109,33 @@ async def evening_text(session: AsyncSession, user: User, now: datetime) -> str 
     if not (total or extra or plans):
         return None
 
-    lines = ["🌙 <b>Xayrli kech!</b>" if to_local(now, tz).hour >= 16 else "📅 <b>Salom!</b>"]
+    lines = [t("good_evening") if to_local(now, tz).hour >= 16 else t("hello")]
     if total:
         lines += [
-            f"\n📊 <b>Bugungi natija</b>\n{_progress(len(done), total)}\n",
-            f"📌 Rejada edi: <b>{total} ta</b>",
-            f"✅ Bajarildi: <b>{len(done)} ta</b>",
-            f"❌ Bajarilmadi: <b>{len(missed)} ta</b>",
+            f"\n{t('day_result')}\n{_progress(len(done), total)}\n",
+            t("count_planned", n=total),
+            t("count_done", n=len(done)),
+            t("count_missed", n=len(missed)),
         ]
         if later:
-            lines.append(f"⏳ Hali vaqti bor: <b>{len(later)} ta</b>")
+            lines.append(t("count_later", n=len(later)))
         if len(done) == total:
-            lines.append("\nHammasini bajardingiz, barakalla! 👏")
+            lines.append("\n" + t("all_done"))
     else:
-        lines.append("\nBugunga rejalashtirilgan ish yo'q edi.")
+        lines.append("\n" + t("nothing_was_planned"))
     if extra:
-        lines.append(f"\n➕ Boshqa kunlardagi {extra} ta ishni ham bajardingiz.")
+        lines.append("\n" + t("done_other_days", n=extra))
 
     if done:
-        lines += ["\n✅ <b>Bajarilganlar:</b>", *_task_lines(done, tz)]
+        lines += ["\n" + t("list_done"), *_task_lines(done, tz)]
     if missed:
-        lines += ["\n❌ <b>Bajarilmaganlar:</b>", *_task_lines(missed, tz)]
+        lines += ["\n" + t("list_missed"), *_task_lines(missed, tz)]
     if later:
-        lines += ["\n⏳ <b>Bugun yana bor:</b>", *_task_lines(_with_due(later), tz)]
+        lines += ["\n" + t("list_later"), *_task_lines(_with_due(later), tz)]
     if plans:
-        lines += [f"\n📅 <b>Ertaga</b> ({len(plans)} ta):", *_task_lines(plans, tz)]
+        lines += ["\n" + t("list_tomorrow", n=len(plans)), *_task_lines(plans, tz)]
     else:
-        lines.append("\n📅 Ertaga rejalashtirilgan ish yo'q.")
+        lines.append("\n" + t("nothing_tomorrow"))
     return "\n".join(lines)
 
 
@@ -150,6 +151,7 @@ async def send_digests(bot: Bot, sessionmaker: async_sessionmaker, now: datetime
                 for user in await repo.get_digest_users(session, kind, tz, local, WINDOW):
                     # Yuborishdan oldin belgilanadi: bir kunda ikki marta ketmaydi
                     await repo.set_digest_date(session, user, kind, local.date().isoformat())
+                    set_lang(user.language)
                     text = await make_text(session, user, now)
                     if text is None:
                         continue

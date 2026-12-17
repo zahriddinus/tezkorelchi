@@ -11,8 +11,10 @@ from aiogram.fsm.storage.memory import MemoryStorage
 
 from bot.config import load_config
 from bot.db.base import create_db, init_db
+from bot.db.models import User
 from bot.handlers import get_root_router
 from bot.handlers.admin import setup_admin_filter
+from bot.i18n import DEFAULT_LANG
 from bot.middlewares.db import DbMiddleware
 from bot.services.backup import backup_loop
 from bot.services.digest import digest_loop
@@ -38,7 +40,9 @@ async def main() -> None:
     setup_admin_filter(config)
     dp.include_router(get_root_router())
 
-    await setup_bot_profile(bot, config)
+    async with sessionmaker() as session:
+        admin = await session.get(User, config.admin_id) if config.admin_id else None
+    await setup_bot_profile(bot, config, admin.language if admin else DEFAULT_LANG)
 
     background = [
         asyncio.create_task(reminder_loop(bot, sessionmaker)),

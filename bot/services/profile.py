@@ -1,6 +1,6 @@
 """Botning Telegram'dagi profili: buyruqlar menyusi va tavsiflar.
 
-Har ishga tushganda o'rnatiladi, shuning uchun matnni shu yerda o'zgartirib
+Har ishga tushganda o'rnatiladi, shuning uchun matnni bot/locales/ da o'zgartirib
 push qilish kifoya: BotFather'ga kirish shart emas.
 (Bot rasmi bir marta setMyProfilePhoto orqali qo'yilgan, bu yerda o'zgartirilmaydi.)
 """
@@ -8,20 +8,17 @@ push qilish kifoya: BotFather'ga kirish shart emas.
 import logging
 
 from aiogram import Bot
+from aiogram.exceptions import TelegramAPIError
 from aiogram.types import BotCommand, BotCommandScopeChat
 
 from bot.config import Config
+from bot.i18n import DEFAULT_LANG, LOCALES, t_in
 
 logger = logging.getLogger(__name__)
 
-COMMANDS = [
-    BotCommand(command="new", description="➕ Yangi ish"),
-    BotCommand(command="tasks", description="📋 Ishlarim"),
-    BotCommand(command="today", description="📅 Bugungi ishlar"),
-    BotCommand(command="settings", description="⚙️ Sozlamalar"),
-    BotCommand(command="help", description="📖 Yordam"),
-    BotCommand(command="cancel", description="❌ Bekor qilish"),
-]
+def _commands(lang: str) -> list[BotCommand]:
+    return [BotCommand(command=name, description=text) for name, text in t_in(lang, "commands").items()]
+
 
 # Faqat adminning menyusida ko'rinadi
 ADMIN_COMMANDS = [
@@ -29,34 +26,26 @@ ADMIN_COMMANDS = [
     BotCommand(command="backup", description="💾 Zaxira nusxa"),
 ]
 
-# Profilda va havola ulashilganda ko'rinadi (120 belgigacha)
-SHORT_DESCRIPTION = (
-    "⏰ Ishlaringizni vaqtida eslatib turaman. "
-    "Nima qilishni va qachonligini yozing, qolganini menga qo'yib bering!"
-)
 
-# Bo'sh chatda "Bu bot nima qila oladi?" ostida ko'rinadi (512 belgigacha)
-DESCRIPTION = (
-    "⏰ Ishlaringizni unutmaslik uchun eslatma bot.\n\n"
-    "✍️ Shunchaki yozing: «Doktorga borish ertaga 14:30»\n"
-    "🔄 Yoki: «Dori ichish har kuni 21:00»\n"
-    "🔔 2 soat, 1 soat, 15 daqiqa oldin va aynan vaqtida eslataman\n"
-    "✏️ Ishlarni tahrirlash, ro'yxat va bugungi rejalar\n"
-    "🌍 Istalgan vaqt zonasi\n\n"
-    "🔒 Ishlaringiz faqat eslatma yuborish uchun saqlanadi.\n\n"
-    "Boshlash uchun «Start» ni bosing 👇"
-)
+async def set_chat_commands(bot: Bot, config: Config, user_id: int, lang: str) -> None:
+    """Bitta foydalanuvchining menyusi: bot tili Telegram ilovasining tilidan farq qilishi mumkin."""
+    commands = _commands(lang) + (ADMIN_COMMANDS if user_id == config.admin_id else [])
+    try:
+        await bot.set_my_commands(commands, scope=BotCommandScopeChat(chat_id=user_id))
+    except TelegramAPIError:
+        logger.warning("Buyruqlar menyusini o'rnatib bo'lmadi", exc_info=True)
 
 
-async def setup_bot_profile(bot: Bot, config: Config) -> None:
+async def setup_bot_profile(bot: Bot, config: Config, admin_lang: str) -> None:
     """Xato bo'lsa ham bot ishga tushaveradi: profil ikkinchi darajali narsa."""
     try:
-        await bot.set_my_commands(COMMANDS)
+        for lang in LOCALES:
+            # Asosiy til tilsiz o'rnatiladi: Telegram'i boshqa tilda bo'lganlarga ham shu ko'rinadi
+            code = None if lang == DEFAULT_LANG else lang
+            await bot.set_my_commands(_commands(lang), language_code=code)
+            await bot.set_my_short_description(t_in(lang, "short_description"), language_code=code)
+            await bot.set_my_description(t_in(lang, "description"), language_code=code)
         if config.admin_id:
-            await bot.set_my_commands(
-                COMMANDS + ADMIN_COMMANDS, scope=BotCommandScopeChat(chat_id=config.admin_id)
-            )
-        await bot.set_my_short_description(SHORT_DESCRIPTION)
-        await bot.set_my_description(DESCRIPTION)
+            await set_chat_commands(bot, config, config.admin_id, admin_lang)
     except Exception:
         logger.exception("Bot profilini o'rnatib bo'lmadi")

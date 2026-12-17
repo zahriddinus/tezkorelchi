@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from bot.db import repo
 from bot.db.models import Reminder
+from bot.i18n import set_lang
 from bot.keyboards.inline import reminder_kb
 from bot.services.tts import speak_task
 from bot.utils.formatting import reminder_message_text
@@ -74,8 +75,9 @@ async def _prepare_voices(reminders: list[Reminder]) -> dict[int, bytes | None]:
     limit = asyncio.Semaphore(TTS_PARALLEL)
 
     async def prepare(reminder: Reminder) -> bytes | None:
+        user = reminder.task.user
         async with limit:
-            return await speak_task(reminder.task.title, reminder.task.user.voice)
+            return await speak_task(reminder.task.title, user.voice, user.language)
 
     wanted = [r for r in reminders if not r.offset_minutes and r.task.user.voice]
     return dict(zip([r.id for r in wanted], await asyncio.gather(*map(prepare, wanted)), strict=True))
@@ -107,6 +109,7 @@ async def send_due_reminders(bot: Bot, sessionmaker: async_sessionmaker) -> None
             if skip or not claimed:
                 continue
 
+            set_lang(user.language)
             try:
                 message = await _send(
                     bot,

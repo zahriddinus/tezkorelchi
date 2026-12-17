@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import noload
 
 from bot.db.models import Occurrence, Reminder, Task, TaskStatus, User
+from bot.i18n import detect_lang
 from bot.utils.recurrence import next_due_utc
 from bot.utils.timeutils import local_now, utcnow
 
@@ -38,7 +39,7 @@ def digest_time(user: User, kind: str) -> tuple[int, int]:
 async def get_or_create_user(session: AsyncSession, tg_user: TgUser, default_tz: str) -> User:
     user = await session.get(User, tg_user.id)
     if user is None:
-        user = User(id=tg_user.id, full_name=tg_user.full_name, timezone=default_tz)
+        user = User(id=tg_user.id, full_name=tg_user.full_name, timezone=default_tz, language=detect_lang(tg_user.language_code))
         _apply_digest_time(user, "morning", *DEFAULT_DIGEST["morning"])
         _apply_digest_time(user, "evening", *DEFAULT_DIGEST["evening"])
         session.add(user)
@@ -51,6 +52,11 @@ async def get_or_create_user(session: AsyncSession, tg_user: TgUser, default_tz:
         user.full_name = tg_user.full_name
         await session.commit()
     return user
+
+
+async def set_language(session: AsyncSession, user: User, language: str) -> None:
+    user.language = language
+    await session.commit()
 
 
 async def set_timezone(session: AsyncSession, user: User, tz: str) -> None:

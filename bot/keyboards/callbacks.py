@@ -57,7 +57,12 @@ class PageCb(CallbackData, prefix="page"):
 
 
 class SettingsCb(CallbackData, prefix="set"):
-    section: str  # main | tz | nag | sound | nosound | voice | voice_on (taklifdan)
+    section: str  # main | lang | tz | nag | sound | nosound | voice | voice_on (taklifdan)
+
+
+class LangCb(CallbackData, prefix="lang"):
+    code: str
+    start: bool = False  # /start ostidagi tanlov: tanlangach salomlashuv shu tilda qayta yuboriladi
 
 
 class NagCb(CallbackData, prefix="nag"):
