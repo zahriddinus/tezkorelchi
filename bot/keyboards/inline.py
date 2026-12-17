@@ -8,7 +8,9 @@ from bot.db.models import Task, User
 from bot.keyboards.callbacks import (
     CANCEL, NAG_TOGGLE, NOOP, OFFSETS_SAVE, TIME_BACK, TIME_MANUAL,
     CalCb, DateCb, EditCb, NagCb, OffsetCb, PageCb, SettingsCb, TaskCb, TimeCb, TzCb,
+    VoiceCb,
 )
+from bot.services.tts import VOICES
 from bot.utils.timeutils import MONTHS, WEEKDAYS_SHORT, human_offset
 
 SNOOZE_MINUTES = 10
@@ -193,6 +195,18 @@ def settings_kb() -> InlineKeyboardMarkup:
         [Btn(text="🌍 Vaqt zonasi", callback_data=SettingsCb(section="tz").pack())],
         [Btn(text="🔁 Qat'iy rejim", callback_data=SettingsCb(section="nag").pack())],
         [Btn(text="🔊 Budilnik ovozi", callback_data=SettingsCb(section="sound").pack())],
+        [Btn(text="🗣 Ish nomini o'qib berish", callback_data=SettingsCb(section="voice").pack())],
+    ])
+
+
+def voice_kb(user: User) -> InlineKeyboardMarkup:
+    def option(name: str, label: str, active: bool) -> Btn:
+        return Btn(text=("✅ " if active else "") + label, callback_data=VoiceCb(name=name).pack())
+
+    return _kb([
+        [option(name, label, user.voice == name) for name, (_, label) in VOICES.items()],
+        [option("off", "🔕 O'chirilgan", not user.voice)],
+        SETTINGS_BACK,
     ])
 
 

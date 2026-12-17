@@ -46,12 +46,16 @@ class PageCb(CallbackData, prefix="page"):
 
 
 class SettingsCb(CallbackData, prefix="set"):
-    section: str  # main | tz | nag | sound | nosound
+    section: str  # main | tz | nag | sound | nosound | voice
 
 
 class NagCb(CallbackData, prefix="nag"):
     field: str  # enabled | interval | count
     value: int
+
+
+class VoiceCb(CallbackData, prefix="voice"):
+    name: str  # off yoki services/tts.py dagi kalit
 
 
 class TzCb(CallbackData, prefix="tz"):

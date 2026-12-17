@@ -27,6 +27,8 @@ class User(Base):
     nag_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     nag_interval: Mapped[int] = mapped_column(Integer, default=3)
     nag_count: Mapped[int] = mapped_column(Integer, default=5)
+    # Ish nomini o'qib beradigan ovoz (services/tts.py dagi kalit), bo'sh = o'chirilgan
+    voice: Mapped[str] = mapped_column(String(16), default="")
     # Budilnik ovozi haqidagi taklif yana necha marta ko'rsatiladi
     sound_tips_left: Mapped[int] = mapped_column(Integer, default=3)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

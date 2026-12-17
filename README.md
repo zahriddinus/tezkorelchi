@@ -48,6 +48,7 @@ bot/
 ├── middlewares/db.py    # har bir handlerga session va user beradi
 ├── services/
 │   ├── parser.py        # "Doktor ertaga 14:30" kabi matnni tushunish
+│   ├── tts.py           # ish nomini ovozga aylantirish
 │   └── scheduler.py     # vaqti kelgan eslatmalarni yuborish
 └── utils/               # vaqt, matn formatlash, telegram yordamchilar
 ```
@@ -60,6 +61,8 @@ bot/
 - **Qat'iy rejim:** vaqti kelgan eslatmaga javob berilmasa, u takrorlanadi (standart: har 3 daqiqada,
   5 martagacha). Istalgan javob tugmasi takrorni to'xtatadi. Sozlamalarda hamma ishlar uchun,
   eslatma tanlash ekranida esa bitta ish uchun o'chiriladi.
+- **Ish nomini o'qib berish** (standart holatda o'chiq): eslatma ovozli xabar bo'lib keladi (`services/tts.py`,
+  `edge-tts`). Xizmat ishlamasa, eslatma oddiy matn bo'lib ketadi.
 - Telegram vaqtincha ishlamasa, eslatma navbatda qoladi va keyingi tekshiruvda qayta yuboriladi.
 - Modelga yangi ustun qo'shilsa, uni `bot/db/base.py` dagi `NEW_COLUMNS` ga ham yozish kerak:
   eski baza ishga tushishda o'zi yangilanadi.
@@ -92,7 +95,7 @@ Lokal `.env` da token izohga olingan: bitta token bilan ikki joyda bot ishlay ol
 
 - [x] Ishni tahrirlash (nom / vaqt)
 - [x] Qat'iy rejim va budilnik ovozi
-- [ ] Ovozli eslatma (TTS)
+- [x] Ovozli eslatma (TTS)
 - [ ] Takrorlanuvchi ishlar (har kuni, har hafta)
 - [ ] Ertalabki xulosa ("Bugun 3 ta ishingiz bor")
 - [ ] FSM uchun Redis (`RedisStorage`), migratsiyalar uchun Alembic

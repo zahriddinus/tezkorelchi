@@ -18,11 +18,13 @@ from aiogram.exceptions import (
     TelegramRetryAfter,
     TelegramServerError,
 )
+from aiogram.types import BufferedInputFile, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from bot.db import repo
 from bot.db.models import Reminder
 from bot.keyboards.inline import reminder_kb
+from bot.services.tts import speak_task
 from bot.utils.formatting import reminder_message_text
 from bot.utils.timeutils import utcnow
 
@@ -39,6 +41,19 @@ def next_repeat_at(reminder: Reminder, now: datetime) -> datetime | None:
     if not (user.nag_enabled and task.nag) or reminder.attempt >= user.nag_count:
         return None
     return now + timedelta(minutes=user.nag_interval)
+
+
+async def _send(
+    bot: Bot, chat_id: int, text: str, kb: InlineKeyboardMarkup, audio: bytes | None
+) -> Message:
+    if audio:
+        try:
+            return await bot.send_voice(
+                chat_id, BufferedInputFile(audio, "eslatma.mp3"), caption=text, reply_markup=kb
+            )
+        except TelegramBadRequest as e:  # masalan, foydalanuvchi ovozli xabarlarni taqiqlagan
+            logger.warning("Ovozli eslatma ketmadi, matn yuboriladi: %s", e)
+    return await bot.send_message(chat_id, text, reply_markup=kb)
 
 
 async def _remove_old_buttons(bot: Bot, chat_id: int, message_id: int) -> None:
@@ -70,16 +85,23 @@ async def send_due_reminders(bot: Bot, sessionmaker: async_sessionmaker) -> None
                 or (reminder.attempt > 0 and not (user.nag_enabled and task.nag))
                 or reminder.attempt > user.nag_count
             )
+            # Ovoz claim'dan OLDIN tayyorlanadi: bir necha soniya olishi mumkin
+            audio = None
+            if not skip and not reminder.offset_minutes:
+                audio = await speak_task(task.title, user.voice)
+
             repeat_at = None if skip else next_repeat_at(reminder, utcnow())
             claimed, repeat_id = await repo.claim_reminder(session, reminder, repeat_at)
             if skip or not claimed:
                 continue
 
             try:
-                message = await bot.send_message(
+                message = await _send(
+                    bot,
                     task.user_id,
                     reminder_message_text(reminder, user.timezone, is_last=repeat_at is None),
-                    reply_markup=reminder_kb(task.id, with_ack=not reminder.offset_minutes),
+                    reminder_kb(task.id, with_ack=not reminder.offset_minutes),
+                    audio,
                 )
             except TelegramForbiddenError:
                 logger.info("Foydalanuvchi %s botni bloklagan", task.user_id)

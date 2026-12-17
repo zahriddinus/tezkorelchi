@@ -1,18 +1,21 @@
 from pathlib import Path
 
 from aiogram import F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, FSInputFile, Message
+from aiogram.types import BufferedInputFile, CallbackQuery, FSInputFile, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.db import repo
 from bot.db.models import User
-from bot.keyboards.callbacks import NagCb, SettingsCb, TzCb
+from bot.keyboards.callbacks import NagCb, SettingsCb, TzCb, VoiceCb
 from bot.keyboards.inline import (
     NAG_COUNTS, NAG_INTERVALS, TIMEZONES, nag_kb, settings_kb, timezone_kb, timezone_label,
+    voice_kb,
 )
 from bot.keyboards.reply import BTN_SETTINGS
+from bot.services.tts import VOICES, speak_task
 from bot.utils.telegram import safe_edit
 from bot.utils.timeutils import local_now
 
@@ -45,6 +48,20 @@ SOUND_HELP = (
 )
 
 
+def _voice_label(user: User) -> str:
+    return VOICES[user.voice][1] if user.voice in VOICES else "o'chirilgan"
+
+
+def voice_text(user: User) -> str:
+    return (
+        "🗣 <b>Ish nomini o'qib berish</b>\n\n"
+        "Ish vaqti kelganda eslatma ovozli xabar bo'lib keladi va ish nomini ikki marta o'qiydi. "
+        "Eshitish uchun ▶️ ni bosasiz.\n\n"
+        f"Holati: <b>{_voice_label(user)}</b>\n\n"
+        "<i>Yoqilsa, ish nomi ovozga aylantirish uchun Microsoft xizmatiga yuboriladi.</i>"
+    )
+
+
 def settings_text(user: User) -> str:
     nag = (
         f"har {user.nag_interval} daqiqada, {user.nag_count} martagacha"
@@ -54,7 +71,8 @@ def settings_text(user: User) -> str:
         "⚙️ <b>Sozlamalar</b>\n\n"
         f"🌍 Vaqt zonasi: <b>{timezone_label(user.timezone)}</b>\n"
         f"🕑 Hozirgi vaqtingiz: <b>{local_now(user.timezone):%H:%M}</b>\n"
-        f"🔁 Qat'iy rejim: <b>{nag}</b>"
+        f"🔁 Qat'iy rejim: <b>{nag}</b>\n"
+        f"🗣 Ish nomini o'qib berish: <b>{_voice_label(user)}</b>"
     )
 
 
@@ -96,6 +114,8 @@ async def open_section(
             await safe_edit(call.message, tz_text(user), timezone_kb(user.timezone))
         case "nag":
             await safe_edit(call.message, nag_text(user), nag_kb(user))
+        case "voice":
+            await safe_edit(call.message, voice_text(user), voice_kb(user))
         case "sound":
             await call.answer("Ovozlar yuborilyapti…")
             for number, (file, name) in enumerate(SOUNDS, start=1):
@@ -145,3 +165,27 @@ async def set_nag(call: CallbackQuery, callback_data: NagCb, session: AsyncSessi
 
     await safe_edit(call.message, nag_text(user), nag_kb(user))
     await call.answer("✅ Saqlandi")
+
+
+@router.callback_query(VoiceCb.filter())
+async def set_voice(call: CallbackQuery, callback_data: VoiceCb, session: AsyncSession, user: User) -> None:
+    name = callback_data.name
+    if name != "off" and name not in VOICES:
+        await call.answer("Noma'lum ovoz", show_alert=True)
+        return
+
+    await repo.set_voice(session, user, "" if name == "off" else name)
+    await safe_edit(call.message, voice_text(user), voice_kb(user))
+    await call.answer("✅ Saqlandi")
+
+    sample = await speak_task("Dori ichish", user.voice)
+    if sample:
+        try:
+            await call.message.answer_voice(
+                BufferedInputFile(sample, "namuna.mp3"), caption="👆 Namuna: eslatmalar shunday o'qiladi."
+            )
+        except TelegramBadRequest:  # foydalanuvchi ovozli xabarlarni taqiqlagan
+            await call.message.answer(
+                "⚠️ Telegram sozlamalaringizda ovozli xabarlar taqiqlangan, "
+                "shuning uchun eslatmalar matn bo'lib keladi."
+            )

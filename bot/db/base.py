@@ -15,6 +15,7 @@ NEW_COLUMNS = [
     ("users", "nag_interval", "INTEGER NOT NULL DEFAULT 3"),
     ("users", "nag_count", "INTEGER NOT NULL DEFAULT 5"),
     ("users", "sound_tips_left", "INTEGER NOT NULL DEFAULT 3"),
+    ("users", "voice", "VARCHAR(16) NOT NULL DEFAULT ''"),
     ("tasks", "nag", "BOOLEAN NOT NULL DEFAULT TRUE"),
     ("reminders", "attempt", "INTEGER NOT NULL DEFAULT 0"),
     ("reminders", "prev_message_id", "INTEGER"),

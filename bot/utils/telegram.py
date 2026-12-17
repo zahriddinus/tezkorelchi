@@ -3,9 +3,12 @@ from aiogram.types import InlineKeyboardMarkup, Message
 
 
 async def safe_edit(message: Message, text: str, reply_markup: InlineKeyboardMarkup | None = None) -> None:
-    """edit_text, lekin 'message is not modified' xatosini e'tiborsiz qoldiradi."""
+    """Xabar matnini (ovozli xabarda izohini) o'zgartiradi, 'message is not modified' xatosini o'tkazib yuboradi."""
     try:
-        await message.edit_text(text, reply_markup=reply_markup)
+        if getattr(message, "voice", None):
+            await message.edit_caption(caption=text, reply_markup=reply_markup)
+        else:
+            await message.edit_text(text, reply_markup=reply_markup)
     except TelegramBadRequest as e:
         if "message is not modified" not in str(e):
             raise
