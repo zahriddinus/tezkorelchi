@@ -20,12 +20,12 @@ router = Router(name="settings")
 
 # Telegram bildirishnoma ovozi talabi: 5 soniyagacha, 300 KB gacha
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
-SOUNDS = [  # (fayl, nomi)
-    ("budilnik.mp3", "Budilnik"),
-    ("qongiroq.mp3", "Qo'ng'iroq"),
-    ("marimba.mp3", "Marimba"),
-    ("sirena.mp3", "Sirena"),
-    ("mayin.mp3", "Mayin"),
+SOUNDS = [  # (fayl, nomi). Mualliflik huquqi tugagan klassik ohanglar
+    ("elise.mp3", "Elizaga (Betxoven)"),
+    ("turk_marshi.mp3", "Turk marshi (Motsart)"),
+    ("vilgelm_tell.mp3", "Vilgelm Tell (Rossini)"),
+    ("betxoven_5.mp3", "5-simfoniya (Betxoven)"),
+    ("big_ben.mp3", "Big Ben soati"),
 ]
 
 SOUND_HELP = (
