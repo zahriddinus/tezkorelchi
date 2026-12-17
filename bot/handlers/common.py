@@ -21,11 +21,13 @@ HELP_TEXT = (
     "• <code>Dori ichish 21:00</code>\n\n"
     "Keyin qachon eslatishni tanlaysiz. O'zgartirmasangiz: 2 soat, 1 soat, "
     "15 daqiqa oldin va aynan vaqtida eslataman.\n\n"
+    "🔁 Vaqti kelganda javob bermasangiz, yana bir necha marta eslataman. "
+    "Buni ⚙️ Sozlamalarda o'zgartirsa yoki o'chirsa bo'ladi.\n\n"
     "<b>Buyruqlar:</b>\n"
     "/new — yangi ish\n"
     "/tasks — ishlarim\n"
     "/today — bugungi ishlar\n"
-    "/settings — vaqt zonasi\n"
+    "/settings — vaqt zonasi, qat'iy rejim, budilnik ovozi\n"
     "/cancel — bekor qilish"
 )
 

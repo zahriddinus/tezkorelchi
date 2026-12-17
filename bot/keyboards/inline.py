@@ -4,10 +4,10 @@ from datetime import date
 from aiogram.types import InlineKeyboardButton as Btn
 from aiogram.types import InlineKeyboardMarkup
 
-from bot.db.models import Task
+from bot.db.models import Task, User
 from bot.keyboards.callbacks import (
-    CANCEL, NOOP, OFFSETS_SAVE, TIME_BACK, TIME_MANUAL,
-    CalCb, DateCb, EditCb, OffsetCb, PageCb, TaskCb, TimeCb, TzCb,
+    CANCEL, NAG_TOGGLE, NOOP, OFFSETS_SAVE, TIME_BACK, TIME_MANUAL,
+    CalCb, DateCb, EditCb, NagCb, OffsetCb, PageCb, SettingsCb, TaskCb, TimeCb, TzCb,
 )
 from bot.utils.timeutils import MONTHS, WEEKDAYS_SHORT, human_offset
 
@@ -91,7 +91,8 @@ def offset_label(minutes: int) -> str:
     return "Aynan vaqtida" if minutes == 0 else f"{human_offset(minutes)} oldin"
 
 
-def offsets_kb(available: list[int], selected: set[int]) -> InlineKeyboardMarkup:
+def offsets_kb(available: list[int], selected: set[int], nag: bool | None) -> InlineKeyboardMarkup:
+    """nag=None bo'lsa "takrorla" tugmasi ko'rsatilmaydi."""
     buttons = [
         Btn(
             text=f"{'✅' if m in selected else '▫️'} {offset_label(m)}",
@@ -99,10 +100,14 @@ def offsets_kb(available: list[int], selected: set[int]) -> InlineKeyboardMarkup
         )
         for m in available
     ]
-    return _kb(
-        _chunks(buttons, 2)
-        + [[Btn(text="💾 Saqlash", callback_data=OFFSETS_SAVE), CANCEL_BTN]]
-    )
+    rows = _chunks(buttons, 2)
+    if nag is not None:
+        rows.append([Btn(
+            text=f"{'✅' if nag else '▫️'} 🔁 Javob bermagunimcha takrorla",
+            callback_data=NAG_TOGGLE,
+        )])
+    rows.append([Btn(text="💾 Saqlash", callback_data=OFFSETS_SAVE), CANCEL_BTN])
+    return _kb(rows)
 
 
 # ---------- Ishlar ----------
@@ -141,7 +146,8 @@ def edit_menu_kb(task_id: int, title: str) -> InlineKeyboardMarkup:
     ])
 
 
-def reminder_kb(task_id: int) -> InlineKeyboardMarkup:
+def reminder_kb(task_id: int, with_ack: bool = False) -> InlineKeyboardMarkup:
+    ack = [Btn(text="👌 Ko'rdim", callback_data=TaskCb(action="ack", task_id=task_id).pack())]
     return _kb([
         [
             Btn(text="✅ Bajarildi", callback_data=TaskCb(action="done", task_id=task_id).pack()),
@@ -150,7 +156,8 @@ def reminder_kb(task_id: int) -> InlineKeyboardMarkup:
                 callback_data=TaskCb(action="snooze", task_id=task_id).pack(),
             ),
         ],
-        [Btn(text="🗑 O'chirish", callback_data=TaskCb(action="delete", task_id=task_id).pack())],
+        (ack if with_ack else [])
+        + [Btn(text="🗑 O'chirish", callback_data=TaskCb(action="delete", task_id=task_id).pack())],
     ])
 
 
@@ -176,6 +183,36 @@ def tasks_list_kb(tasks: list[Task], start: int, page: int, pages: int) -> Inlin
 
 # ---------- Sozlamalar ----------
 
+NAG_INTERVALS = [2, 3, 5, 10]  # daqiqa
+NAG_COUNTS = [3, 5, 10]
+SETTINGS_BACK = [Btn(text="⬅️ Orqaga", callback_data=SettingsCb(section="main").pack())]
+
+
+def settings_kb() -> InlineKeyboardMarkup:
+    return _kb([
+        [Btn(text="🌍 Vaqt zonasi", callback_data=SettingsCb(section="tz").pack())],
+        [Btn(text="🔁 Qat'iy rejim", callback_data=SettingsCb(section="nag").pack())],
+        [Btn(text="🔊 Budilnik ovozi", callback_data=SettingsCb(section="sound").pack())],
+    ])
+
+
+def nag_kb(user: User) -> InlineKeyboardMarkup:
+    def option(field: str, value: int, current: int, label: str) -> Btn:
+        return Btn(
+            text=("✅ " if value == current else "") + label,
+            callback_data=NagCb(field=field, value=value).pack(),
+        )
+
+    rows = [[Btn(
+        text="🔕 O'chirish" if user.nag_enabled else "🔁 Yoqish",
+        callback_data=NagCb(field="enabled", value=int(not user.nag_enabled)).pack(),
+    )]]
+    if user.nag_enabled:
+        rows.append([option("interval", v, user.nag_interval, f"{v} daq") for v in NAG_INTERVALS])
+        rows.append([option("count", v, user.nag_count, f"{v} marta") for v in NAG_COUNTS])
+    return _kb(rows + [SETTINGS_BACK])
+
+
 TIMEZONES: list[tuple[str, str]] = [
     ("Asia/Tashkent", "🇺🇿 Toshkent (UTC+5)"),
     ("Asia/Almaty", "🇰🇿 Olmaota (UTC+5)"),
@@ -197,4 +234,4 @@ def timezone_kb(current: str) -> InlineKeyboardMarkup:
         Btn(text=("✅ " if tz == current else "") + label, callback_data=TzCb(name=tz).pack())
         for tz, label in TIMEZONES
     ]
-    return _kb(_chunks(buttons, 2))
+    return _kb(_chunks(buttons, 2) + [SETTINGS_BACK])

@@ -70,7 +70,7 @@ async def edit_action(
 
         case "when":
             await state.update_data(
-                edit_task_id=task.id, title=task.title, offsets=_current_offsets(task)
+                edit_task_id=task.id, title=task.title, offsets=_current_offsets(task), nag=task.nag
             )
             await ask_date(call.message, state, edit=True)
 
@@ -83,6 +83,7 @@ async def edit_action(
                 title=task.title,
                 due=to_local(task.due_at, user.timezone).isoformat(),
                 offsets=_current_offsets(task),
+                nag=task.nag,
             )
             await ask_offsets(call.message, state, user, edit=True)
 

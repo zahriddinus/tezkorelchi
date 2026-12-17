@@ -1,34 +1,97 @@
+from pathlib import Path
+
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, FSInputFile, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.db import repo
 from bot.db.models import User
-from bot.keyboards.callbacks import TzCb
-from bot.keyboards.inline import TIMEZONES, timezone_kb, timezone_label
+from bot.keyboards.callbacks import NagCb, SettingsCb, TzCb
+from bot.keyboards.inline import (
+    NAG_COUNTS, NAG_INTERVALS, TIMEZONES, nag_kb, settings_kb, timezone_kb, timezone_label,
+)
 from bot.keyboards.reply import BTN_SETTINGS
 from bot.utils.telegram import safe_edit
 from bot.utils.timeutils import local_now
 
 router = Router(name="settings")
 
+# Telegram bildirishnoma ovozi talabi: 5 soniyagacha, 300 KB gacha
+ALARM_SOUND = Path(__file__).resolve().parent.parent / "assets" / "budilnik.mp3"
+
+SOUND_HELP = (
+    "🔊 <b>Budilnik ovozi</b>\n\n"
+    "Shu ovozni faqat mening xabarlarimga qo'ysangiz, eslatmalar boshqa chatlardan ajralib turadi:\n\n"
+    "<b>1.</b> Ovoz faylini bosib turing (yoki ⋮) va "
+    "<b>Save for Notifications</b> ni tanlang.\n"
+    "<b>2.</b> Chat tepasidagi bot nomini bosing → <b>Notifications</b> → <b>Customize</b> → <b>Sound</b>.\n"
+    "<b>3.</b> Ro'yxatdan <b>Budilnik</b> ni tanlang.\n\n"
+    "<i>Tugma nomlari telefoningiz va Telegram tiliga qarab biroz farq qilishi mumkin. "
+    "Telefon ovozsiz yoki «Bezovta qilmang» rejimida bo'lsa, ovoz chiqmaydi.</i>"
+)
+
 
 def settings_text(user: User) -> str:
+    nag = (
+        f"har {user.nag_interval} daqiqada, {user.nag_count} martagacha"
+        if user.nag_enabled else "o'chirilgan"
+    )
     return (
         "⚙️ <b>Sozlamalar</b>\n\n"
+        f"🌍 Vaqt zonasi: <b>{timezone_label(user.timezone)}</b>\n"
+        f"🕑 Hozirgi vaqtingiz: <b>{local_now(user.timezone):%H:%M}</b>\n"
+        f"🔁 Qat'iy rejim: <b>{nag}</b>"
+    )
+
+
+def tz_text(user: User) -> str:
+    return (
         f"🌍 Vaqt zonasi: <b>{timezone_label(user.timezone)}</b>\n"
         f"🕑 Hozirgi vaqtingiz: <b>{local_now(user.timezone):%H:%M}</b>\n\n"
         "Vaqt zonangizni tanlang:"
     )
 
 
+def nag_text(user: User) -> str:
+    text = (
+        "🔁 <b>Qat'iy rejim</b>\n\n"
+        "Ish vaqti kelganda javob bermasangiz, eslatmani takrorlayman. "
+        "Istalgan tugmani bossangiz, to'xtayman.\n\n"
+    )
+    if user.nag_enabled:
+        return text + (
+            f"Holati: <b>yoqilgan</b>, har {user.nag_interval} daqiqada, "
+            f"{user.nag_count} martagacha."
+        )
+    return text + "Holati: <b>o'chirilgan</b>. Har bir eslatma faqat bir marta keladi."
+
+
 @router.message(F.text == BTN_SETTINGS)
 @router.message(Command("settings"))
 async def show_settings(message: Message, state: FSMContext, user: User) -> None:
     await state.clear()
-    await message.answer(settings_text(user), reply_markup=timezone_kb(user.timezone))
+    await message.answer(settings_text(user), reply_markup=settings_kb())
+
+
+@router.callback_query(SettingsCb.filter())
+async def open_section(call: CallbackQuery, callback_data: SettingsCb, user: User) -> None:
+    match callback_data.section:
+        case "tz":
+            await safe_edit(call.message, tz_text(user), timezone_kb(user.timezone))
+        case "nag":
+            await safe_edit(call.message, nag_text(user), nag_kb(user))
+        case "sound":
+            await call.message.answer_audio(
+                FSInputFile(ALARM_SOUND, filename="Budilnik.mp3"),
+                title="Budilnik",
+                performer="Xabarchi bot",
+                caption=SOUND_HELP,
+            )
+        case _:
+            await safe_edit(call.message, settings_text(user), settings_kb())
+    await call.answer()
 
 
 @router.callback_query(TzCb.filter())
@@ -38,5 +101,22 @@ async def set_tz(call: CallbackQuery, callback_data: TzCb, session: AsyncSession
         return
 
     await repo.set_timezone(session, user, callback_data.name)
-    await safe_edit(call.message, settings_text(user), timezone_kb(user.timezone))
+    await safe_edit(call.message, tz_text(user), timezone_kb(user.timezone))
+    await call.answer("✅ Saqlandi")
+
+
+@router.callback_query(NagCb.filter())
+async def set_nag(call: CallbackQuery, callback_data: NagCb, session: AsyncSession, user: User) -> None:
+    field, value = callback_data.field, callback_data.value
+    if field == "enabled":
+        await repo.update_nag_settings(session, user, enabled=bool(value))
+    elif field == "interval" and value in NAG_INTERVALS:
+        await repo.update_nag_settings(session, user, interval=value)
+    elif field == "count" and value in NAG_COUNTS:
+        await repo.update_nag_settings(session, user, count=value)
+    else:
+        await call.answer("Noma'lum qiymat", show_alert=True)
+        return
+
+    await safe_edit(call.message, nag_text(user), nag_kb(user))
     await call.answer("✅ Saqlandi")

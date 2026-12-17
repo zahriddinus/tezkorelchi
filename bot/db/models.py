@@ -23,6 +23,10 @@ class User(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)  # Telegram ID
     full_name: Mapped[str] = mapped_column(String(255))
     timezone: Mapped[str] = mapped_column(String(64))
+    # Qat'iy rejim: javob bermaguncha har nag_interval daqiqada, nag_count martagacha takrorlash
+    nag_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    nag_interval: Mapped[int] = mapped_column(Integer, default=3)
+    nag_count: Mapped[int] = mapped_column(Integer, default=5)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -36,6 +40,7 @@ class Task(Base):
     title: Mapped[str] = mapped_column(String(255))
     due_at: Mapped[datetime] = mapped_column(DateTime, index=True)  # UTC
     status: Mapped[str] = mapped_column(String(16), default=TaskStatus.ACTIVE, index=True)
+    nag: Mapped[bool] = mapped_column(Boolean, default=True)  # shu ish uchun qat'iy rejim
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     user: Mapped[User] = relationship(lazy="joined")
@@ -58,5 +63,9 @@ class Reminder(Base):
     offset_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     remind_at: Mapped[datetime] = mapped_column(DateTime, index=True)  # UTC
     sent: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    # 0 = oddiy eslatma, 1, 2, ... = qat'iy rejimdagi takror raqami
+    attempt: Mapped[int] = mapped_column(Integer, default=0)
+    # Takror yuborilganda tugmalari olib tashlanadigan oldingi xabar
+    prev_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     task: Mapped[Task] = relationship(back_populates="reminders", lazy="joined")

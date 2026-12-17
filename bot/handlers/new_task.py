@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bot.db import repo
 from bot.db.models import User
 from bot.keyboards.callbacks import (
-    OFFSETS_SAVE, TIME_BACK, TIME_MANUAL, CalCb, DateCb, OffsetCb, TimeCb,
+    NAG_TOGGLE, OFFSETS_SAVE, TIME_BACK, TIME_MANUAL, CalCb, DateCb, OffsetCb, TimeCb,
 )
 from bot.keyboards.inline import (
     calendar_kb, cancel_kb, date_kb, manual_time_kb, offsets_kb, task_card_kb, time_kb,
@@ -85,13 +85,22 @@ async def ask_offsets(message: Message, state: FSMContext, user: User, edit: boo
         selected = [m for m in DEFAULT_OFFSETS if m in available] or [0]
         await state.update_data(offsets=selected)
 
+    nag = data.get("nag", True)
+    # Takrorlash faqat "aynan vaqtida" eslatmasiga tegishli
+    show_nag = user.nag_enabled and 0 in selected
+    nag_hint = (
+        f"\n\n🔁 Vaqti kelganda javob bermasangiz, har {user.nag_interval} daqiqada "
+        f"yana {user.nag_count} martagacha eslataman."
+        if show_nag and nag else ""
+    )
+
     await state.set_state(NewTask.offsets)
     text = (
         f"📌 <b>{escape(data['title'])}</b>\n"
         f"🕑 {fmt_dt(due)}\n\n"
-        "🔔 <b>Qachon eslatay?</b>\nBir nechtasini tanlashingiz mumkin."
+        "🔔 <b>Qachon eslatay?</b>\nBir nechtasini tanlashingiz mumkin." + nag_hint
     )
-    await _show(message, text, offsets_kb(available, set(selected)), edit)
+    await _show(message, text, offsets_kb(available, set(selected), nag if show_nag else None), edit)
 
 
 async def set_time(message: Message, state: FSMContext, user: User, hour: int, minute: int, edit: bool) -> bool:
@@ -236,6 +245,14 @@ async def toggle_offset(call: CallbackQuery, callback_data: OffsetCb, state: FSM
     await call.answer()
 
 
+@router.callback_query(NewTask.offsets, F.data == NAG_TOGGLE)
+async def toggle_nag(call: CallbackQuery, state: FSMContext, user: User) -> None:
+    data = await state.get_data()
+    await state.update_data(nag=not data.get("nag", True))
+    await ask_offsets(call.message, state, user, edit=True)
+    await call.answer()
+
+
 @router.callback_query(NewTask.offsets, F.data == OFFSETS_SAVE)
 async def save_task(call: CallbackQuery, state: FSMContext, session: AsyncSession, user: User) -> None:
     data = await state.get_data()
@@ -253,6 +270,7 @@ async def save_task(call: CallbackQuery, state: FSMContext, session: AsyncSessio
         await call.answer("Kamida bitta eslatma vaqtini tanlang", show_alert=True)
         return
 
+    nag = data.get("nag", True)
     edit_task_id = data.get("edit_task_id")
     if edit_task_id:  # mavjud ishni tahrirlash
         task = await repo.get_task(session, user.id, edit_task_id)
@@ -261,10 +279,14 @@ async def save_task(call: CallbackQuery, state: FSMContext, session: AsyncSessio
             await safe_edit(call.message, "🤷 Bu ish topilmadi (o'chirilgan bo'lishi mumkin).")
             await call.answer()
             return
-        await repo.update_task(session, task, title=data["title"], due_at=to_utc(due), offsets=offsets)
+        await repo.update_task(
+            session, task, title=data["title"], due_at=to_utc(due), offsets=offsets, nag=nag
+        )
         header = "✏️ <b>O'zgartirildi!</b>"
     else:  # yangi ish
-        task = await repo.create_task(session, user.id, data["title"], to_utc(due), offsets)
+        task = await repo.create_task(session, user.id, data["title"], to_utc(due), offsets, nag)
+        # Karta matni foydalanuvchi sozlamasiga qaraydi, yangi obyektda bu bog'lanish hali yuklanmagan
+        task = await repo.get_task(session, user.id, task.id)
         header = "✅ <b>Saqlandi!</b>"
 
     await state.clear()

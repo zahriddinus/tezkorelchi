@@ -38,7 +38,9 @@ bot/
 │   ├── common.py        # /start, /help, bekor qilish
 │   ├── new_task.py      # yangi ish: nom -> sana -> soat -> eslatmalar
 │   ├── tasks.py         # ro'yxat, bugun, bajarildi / o'chirish / keyinroq
-│   └── settings.py      # vaqt zonasi
+│   ├── edit_task.py     # ishni tahrirlash
+│   └── settings.py      # vaqt zonasi, qat'iy rejim, budilnik ovozi
+├── assets/budilnik.mp3  # bildirishnoma uchun ovoz (5 soniya / 300 KB gacha)
 ├── keyboards/
 │   ├── reply.py         # pastki menyu
 │   ├── inline.py        # inline tugmalar va kalendar
@@ -55,6 +57,12 @@ bot/
 - Hamma vaqt bazada **UTC** da saqlanadi va foydalanuvchiga uning vaqt zonasida ko'rsatiladi.
 - Har bir eslatma `reminders` jadvalida alohida qator bo'ladi. `scheduler` har 30 soniyada
   vaqti kelgan eslatmalarni topib yuboradi. Bot qayta ishga tushsa ham eslatmalar yo'qolmaydi.
+- **Qat'iy rejim:** vaqti kelgan eslatmaga javob berilmasa, u takrorlanadi (standart: har 3 daqiqada,
+  5 martagacha). Istalgan javob tugmasi takrorni to'xtatadi. Sozlamalarda hamma ishlar uchun,
+  eslatma tanlash ekranida esa bitta ish uchun o'chiriladi.
+- Telegram vaqtincha ishlamasa, eslatma navbatda qoladi va keyingi tekshiruvda qayta yuboriladi.
+- Modelga yangi ustun qo'shilsa, uni `bot/db/base.py` dagi `NEW_COLUMNS` ga ham yozish kerak:
+  eski baza ishga tushishda o'zi yangilanadi.
 
 ## Server (Oracle Cloud)
 
@@ -76,13 +84,15 @@ eski versiya avtomatik tiklanadi. Natijani GitHub'dagi **Actions** bo'limida ko'
 - `/backup`: istalgan payt zaxira olish (faqat admin uchun);
 - serverda ham har kuni 03:30 UTC da nusxa olinadi (`/opt/tezkorelchi/backups`, 14 kunlik).
 
-**Monitoring:** GitHub Actions har soatda bot ishlayotganini tekshiradi
+**Monitoring:** GitHub Actions vaqti-vaqti bilan (amalda har 4–15 soatda) bot ishlayotganini tekshiradi
 ([.github/workflows/health.yml](.github/workflows/health.yml)). Bot to'xtasa, emailga xabar keladi.
 Lokal `.env` da token izohga olingan: bitta token bilan ikki joyda bot ishlay olmaydi.
 
 ## Keyingi qadamlar
 
-- [ ] Ishni tahrirlash (nom / vaqt)
+- [x] Ishni tahrirlash (nom / vaqt)
+- [x] Qat'iy rejim va budilnik ovozi
+- [ ] Ovozli eslatma (TTS)
 - [ ] Takrorlanuvchi ishlar (har kuni, har hafta)
 - [ ] Ertalabki xulosa ("Bugun 3 ta ishingiz bor")
 - [ ] FSM uchun Redis (`RedisStorage`), migratsiyalar uchun Alembic

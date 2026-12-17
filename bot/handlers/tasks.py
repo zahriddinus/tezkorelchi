@@ -112,6 +112,14 @@ async def task_action(call: CallbackQuery, callback_data: TaskCb, session: Async
             await safe_edit(call.message, f"🗑 O'chirildi: <s>{title}</s>")
             await call.answer("O'chirildi")
 
+        case "ack":
+            await repo.stop_repeats(session, task)
+            await safe_edit(
+                call.message,
+                f"{call.message.html_text}\n\n👌 <i>Ko'rdingiz. Ish ro'yxatda qoldi.</i>",
+            )
+            await call.answer("Yaxshi, boshqa takrorlamayman 👌")
+
         case "snooze":
             if task.status != TaskStatus.ACTIVE:
                 await call.answer("Bu ish allaqachon yopilgan.", show_alert=True)
