@@ -59,7 +59,8 @@ DIGEST_ABOUT = {
     ),
     "evening": (
         "🌙 <b>Kechki xulosa</b>\n\n"
-        "Har kuni kechqurun bugun nima bajarilgani, nima qolgani va ertangi ishlaringizni yuboraman. "
+        "Har kuni kechqurun kun hisobotini yuboraman: nechta ish rejada edi, nechtasi bajarildi, "
+        "nechtasi yo'q va ertaga nimalar bor. "
         "Aytadigan gap bo'lmasa, bezovta qilmayman."
     ),
 }

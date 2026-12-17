@@ -27,22 +27,22 @@ logger = logging.getLogger(__name__)
 
 CHECK_INTERVAL = 30  # soniya
 WINDOW = 60  # daqiqa: bot o'chiq turgan bo'lsa, shuncha kechikib ham yuboriladi
-MAX_LINES = 15  # har bir ro'yxatda
+MAX_LINES = 10  # har bir ro'yxatda
 MAX_TITLE = 60
 
 
-def _task_lines(items: list[tuple[datetime, Task]], tz: str) -> list[str]:
+def _task_lines(items: list[tuple[datetime, str]], tz: str) -> list[str]:
     lines = []
-    for due, task in items[:MAX_LINES]:
-        title = task.title if len(task.title) <= MAX_TITLE else task.title[:MAX_TITLE - 1] + "…"
+    for due, full_title in items[:MAX_LINES]:
+        title = full_title if len(full_title) <= MAX_TITLE else full_title[:MAX_TITLE - 1] + "…"
         lines.append(f"🕑 <b>{to_local(due, tz):%H:%M}</b> — {escape(title)}")
     if len(items) > MAX_LINES:
         lines.append(f"… va yana {len(items) - MAX_LINES} ta")
     return lines
 
 
-def _with_due(tasks: list[Task]) -> list[tuple[datetime, Task]]:
-    return [(t.due_at, t) for t in tasks]
+def _with_due(tasks: list[Task]) -> list[tuple[datetime, str]]:
+    return [(t.due_at, t.title) for t in tasks]
 
 
 def _day_bounds(now: datetime, tz: str) -> tuple[datetime, datetime, datetime]:
@@ -64,32 +64,60 @@ async def morning_text(session: AsyncSession, user: User, now: datetime) -> str 
     return "\n".join(lines)
 
 
+def _progress(done: int, total: int) -> str:
+    filled = done * 10 // total
+    return "🟩" * filled + "⬜" * (10 - filled) + f" {done * 100 // total}%"
+
+
 async def evening_text(session: AsyncSession, user: User, now: datetime) -> str | None:
     tz = user.timezone
     today, tomorrow, after = _day_bounds(now, tz)
-    done = await repo.count_done(session, user.id, today, tomorrow)
-    todays = await repo.list_active_tasks_between(session, user.id, today, tomorrow)
-    missed = [t for t in todays if t.due_at <= now]
-    later = [t for t in todays if t.due_at > now]
+    results = await repo.list_day_results(session, user.id, today, tomorrow)
+    active = await repo.list_active_tasks_between(session, user.id, today, tomorrow)
+    extra = await repo.count_done_other_days(session, user.id, today, tomorrow)
+
+    later = [t for t in active if t.due_at > now]
+    done = sorted((due, title) for due, title, ok in results if ok)
+    missed = sorted(
+        [(due, title) for due, title, ok in results if not ok]
+        + _with_due([t for t in active if t.due_at <= now])
+    )
 
     plans = _with_due(await repo.list_active_tasks_between(session, user.id, tomorrow, after))
     for task in later:  # bugun hali bo'ladigan har kungi ish ertaga ham bor
         if task.recurrence:
             due = next_due_utc(task.recurrence, task.due_at, tz, task.due_at)
             if due < after:
-                plans.append((due, task))
-    plans.sort(key=lambda item: item[0])
+                plans.append((due, task.title))
+    plans.sort()
 
-    if not (done or todays or plans):
+    total = len(done) + len(missed) + len(later)
+    if not (total or extra or plans):
         return None
 
     lines = ["🌙 <b>Xayrli kech!</b>" if to_local(now, tz).hour >= 16 else "📅 <b>Salom!</b>"]
+    if total:
+        lines += [
+            f"\n📊 <b>Bugungi natija</b>\n{_progress(len(done), total)}\n",
+            f"📌 Rejada edi: <b>{total} ta</b>",
+            f"✅ Bajarildi: <b>{len(done)} ta</b>",
+            f"❌ Bajarilmadi: <b>{len(missed)} ta</b>",
+        ]
+        if later:
+            lines.append(f"⏳ Hali vaqti bor: <b>{len(later)} ta</b>")
+        if len(done) == total:
+            lines.append("\nHammasini bajardingiz, barakalla! 👏")
+    else:
+        lines.append("\nBugunga rejalashtirilgan ish yo'q edi.")
+    if extra:
+        lines.append(f"\n➕ Boshqa kunlardagi {extra} ta ishni ham bajardingiz.")
+
     if done:
-        lines.append(f"\n✅ Bugun <b>{done} ta</b> ish bajardingiz. Barakalla! 👏")
+        lines += ["\n✅ <b>Bajarilganlar:</b>", *_task_lines(done, tz)]
     if missed:
-        lines += [f"\n⚠️ <b>Bajarilmay qoldi</b> ({len(missed)} ta):", *_task_lines(_with_due(missed), tz)]
+        lines += ["\n❌ <b>Bajarilmaganlar:</b>", *_task_lines(missed, tz)]
     if later:
-        lines += [f"\n⏳ <b>Bugun yana bor</b> ({len(later)} ta):", *_task_lines(_with_due(later), tz)]
+        lines += ["\n⏳ <b>Bugun yana bor:</b>", *_task_lines(_with_due(later), tz)]
     if plans:
         lines += [f"\n📅 <b>Ertaga</b> ({len(plans)} ta):", *_task_lines(plans, tz)]
     else:

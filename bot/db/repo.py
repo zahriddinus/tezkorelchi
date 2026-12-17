@@ -3,12 +3,12 @@
 from datetime import datetime, timedelta
 
 from aiogram.types import User as TgUser
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import noload
 
-from bot.db.models import Reminder, Task, TaskStatus, User
+from bot.db.models import Occurrence, Reminder, Task, TaskStatus, User
 from bot.utils.recurrence import next_due_utc
 from bot.utils.timeutils import local_now, utcnow
 
@@ -234,7 +234,7 @@ async def list_active_tasks_between(
     return list(result.unique().scalars())
 
 
-async def advance_task(session: AsyncSession, task: Task) -> bool:
+async def advance_task(session: AsyncSession, task: Task, *, done: bool) -> bool:
     """Takrorlanuvchi ishni navbatdagi vaqtga o'tkazadi. Shu orada boshqa joyda o'tkazilgan bo'lsa False."""
     now = utcnow()
     next_due = next_due_utc(task.recurrence, task.due_at, task.user.timezone, now)
@@ -246,6 +246,15 @@ async def advance_task(session: AsyncSession, task: Task) -> bool:
     )
     moved = result.rowcount > 0
     if moved:
+        session.add(Occurrence(
+            task_id=task.id, user_id=task.user_id, title=task.title,
+            due_at=task.due_at, done_at=now if done else None,
+        ))
+        await session.execute(
+            delete(Occurrence)
+            .where(Occurrence.task_id == task.id, Occurrence.due_at < now - timedelta(days=40))
+            .execution_options(synchronize_session=False)
+        )
         # Yuborilganlari statistika uchun 2 kun saqlanadi
         await session.execute(
             delete(Reminder)
@@ -297,19 +306,50 @@ async def count_overdue(session: AsyncSession, user_id: int, before: datetime) -
     return result.scalar_one()
 
 
-async def count_done(session: AsyncSession, user_id: int, start: datetime, end: datetime) -> int:
-    result = await session.execute(
-        select(func.count(Task.id)).where(
-            Task.user_id == user_id, Task.done_at >= start, Task.done_at < end
+async def list_day_results(
+    session: AsyncSession, user_id: int, start: datetime, end: datetime
+) -> list[tuple[datetime, str, bool]]:
+    """Shu kunga rejalangan va natijasi ma'lum ishlar: (vaqti, nomi, bajarildimi)."""
+    finished = await session.execute(
+        select(Task.due_at, Task.title).where(
+            Task.user_id == user_id, Task.status == TaskStatus.DONE, Task.due_at >= start, Task.due_at < end
         )
     )
-    return result.scalar_one()
+    past = await session.execute(
+        select(Occurrence.due_at, Occurrence.title, Occurrence.done_at).where(
+            Occurrence.user_id == user_id, Occurrence.due_at >= start, Occurrence.due_at < end
+        )
+    )
+    return [(due, title, True) for due, title in finished] + [
+        (due, title, done_at is not None) for due, title, done_at in past
+    ]
 
 
-async def touch_done(session: AsyncSession, task: Task) -> None:
-    """Takrorlanuvchi ish bajarildi: ish faol qoladi, faqat vaqti belgilanadi."""
-    task.done_at = utcnow()
-    await session.commit()
+async def count_done_other_days(session: AsyncSession, user_id: int, start: datetime, end: datetime) -> int:
+    """Shu kuni bajarilgan, lekin boshqa kunga rejalangan ishlar soni."""
+    total = 0
+    for model in (Task, Occurrence):
+        result = await session.execute(
+            select(func.count(model.id)).where(
+                model.user_id == user_id,
+                model.done_at >= start,
+                model.done_at < end,
+                or_(model.due_at < start, model.due_at >= end),
+            )
+        )
+        total += result.scalar_one()
+    return total
+
+
+async def mark_occurrence_done(session: AsyncSession, task: Task, due_at: datetime | None) -> None:
+    """Kechikib bosilgan "Bajarildi": o'tib ketgan safar bajarilgan deb belgilanadi (None = eng oxirgisi)."""
+    query = select(Occurrence).where(Occurrence.task_id == task.id)
+    if due_at is not None:
+        query = query.where(Occurrence.due_at == due_at)
+    occurrence = (await session.execute(query.order_by(Occurrence.due_at.desc()).limit(1))).scalar_one_or_none()
+    if occurrence is not None and occurrence.done_at is None:
+        occurrence.done_at = utcnow()
+        await session.commit()
 
 
 async def mark_done(session: AsyncSession, task: Task) -> None:
@@ -326,6 +366,7 @@ async def mark_done(session: AsyncSession, task: Task) -> None:
 async def delete_task(session: AsyncSession, task: Task) -> None:
     # Scheduler shu orada qo'shgan takror egasiz qolmasligi uchun eslatmalar to'g'ridan-to'g'ri o'chiriladi
     await session.execute(delete(Reminder).where(Reminder.task_id == task.id))
+    await session.execute(delete(Occurrence).where(Occurrence.task_id == task.id))
     await session.refresh(task, ["reminders"])
     await session.delete(task)
     await session.commit()

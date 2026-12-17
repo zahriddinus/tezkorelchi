@@ -51,8 +51,7 @@ class Task(Base):
     title: Mapped[str] = mapped_column(String(255))
     due_at: Mapped[datetime] = mapped_column(DateTime, index=True)  # UTC
     status: Mapped[str] = mapped_column(String(16), default=TaskStatus.ACTIVE, index=True)
-    # Oxirgi marta bajarilgan vaqt (takrorlanuvchi ishda ham), kechki xulosa uchun
-    done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # bir martalik ish uchun
     nag: Mapped[bool] = mapped_column(Boolean, default=True)  # shu ish uchun qat'iy rejim
     # Takrorlanish qoidasi (utils/recurrence.py), bo'sh = bir martalik. due_at doim navbatdagi vaqt
     recurrence: Mapped[str] = mapped_column(String(32), default="")
@@ -85,3 +84,19 @@ class Reminder(Base):
     prev_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     task: Mapped[Task] = relationship(back_populates="reminders", lazy="joined")
+
+
+class Occurrence(Base):
+    """Takrorlanuvchi ishning o'tgan safari: bajarildimi yoki yo'q (kechki hisobot uchun).
+
+    Ishning o'zida faqat navbatdagi vaqt turadi, shuning uchun o'tganlari shu yerda saqlanadi.
+    """
+
+    __tablename__ = "occurrences"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    task_id: Mapped[int] = mapped_column(Integer, ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    due_at: Mapped[datetime] = mapped_column(DateTime, index=True)  # UTC
+    done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # None = bajarilmadi

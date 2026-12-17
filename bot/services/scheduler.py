@@ -152,7 +152,7 @@ async def roll_over_tasks(sessionmaker: async_sessionmaker) -> None:
     """Javobsiz qolgan takrorlanuvchi ishlarni navbatdagi vaqtga o'tkazadi."""
     async with sessionmaker() as session:
         for task in await repo.get_finished_recurring(session, utcnow()):
-            await repo.advance_task(session, task)
+            await repo.advance_task(session, task, done=False)
 
 
 async def reminder_loop(bot: Bot, sessionmaker: async_sessionmaker) -> None:

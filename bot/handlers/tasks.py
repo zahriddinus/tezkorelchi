@@ -1,7 +1,7 @@
 """Ishlar ro'yxati, ish kartasi va ish ustidagi amallar."""
 
 import math
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from html import escape
 
 from aiogram import F, Router
@@ -93,10 +93,11 @@ async def _finish_occurrence(
 ) -> None:
     """Takrorlanuvchi ish bajarildi: o'chmaydi, navbatdagi vaqtga o'tadi."""
     if due == due_stamp(task):
-        await repo.advance_task(session, task)
+        await repo.advance_task(session, task, done=True)
     else:  # eski xabar: ish allaqachon keyingi safarga o'tgan
         await repo.drop_snoozed(session, task)
-    await repo.touch_done(session, task)
+        due_at = datetime.fromtimestamp(due, UTC).replace(tzinfo=None) if due else None
+        await repo.mark_occurrence_done(session, task, due_at)
     await safe_edit(
         call.message,
         f"✅ <b>Bajarildi!</b>\n\n📌 {escape(task.title)}\n"
