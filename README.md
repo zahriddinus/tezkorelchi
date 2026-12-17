@@ -87,7 +87,8 @@ eski versiya avtomatik tiklanadi. Natijani GitHub'dagi **Actions** bo'limida ko'
 - `/backup`: istalgan payt zaxira olish (faqat admin uchun);
 - serverda ham har kuni 03:30 UTC da nusxa olinadi (`/opt/tezkorelchi/backups`, 14 kunlik).
 
-**Monitoring:** GitHub Actions vaqti-vaqti bilan (amalda har 4–15 soatda) bot ishlayotganini tekshiradi
+**Monitoring:** bot har 5 daqiqada healthchecks.io ga signal yuboradi (`HEALTHCHECK_URL`, serverdagi `.env` da).
+Signal 15 daqiqa kelmasa, emailga xabar keladi. Qo'shimcha: GitHub Actions vaqti-vaqti bilan (amalda har 4–15 soatda) bot ishlayotganini tekshiradi
 ([.github/workflows/health.yml](.github/workflows/health.yml)). Bot to'xtasa, emailga xabar keladi.
 Lokal `.env` da token izohga olingan: bitta token bilan ikki joyda bot ishlay olmaydi.
 

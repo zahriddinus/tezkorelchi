@@ -15,6 +15,7 @@ from bot.handlers import get_root_router
 from bot.handlers.admin import setup_admin_filter
 from bot.middlewares.db import DbMiddleware
 from bot.services.backup import backup_loop
+from bot.services.heartbeat import heartbeat_loop
 from bot.services.profile import setup_bot_profile
 from bot.services.scheduler import reminder_loop
 
@@ -43,6 +44,9 @@ async def main() -> None:
         background.append(asyncio.create_task(backup_loop(bot, config.sqlite_path, config.admin_id)))
     else:
         logging.warning("ADMIN_ID ko'rsatilmagan: kunlik zaxira Telegram'ga yuborilmaydi")
+
+    if config.healthcheck_url:
+        background.append(asyncio.create_task(heartbeat_loop(bot, config.healthcheck_url)))
 
     try:
         await dp.start_polling(bot)

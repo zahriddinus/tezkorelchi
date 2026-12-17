@@ -10,6 +10,7 @@ class Config:
     database_url: str
     default_timezone: str
     admin_id: int | None  # zaxira nusxalar va admin buyruqlari shu Telegram ID ga
+    healthcheck_url: str | None = None  # healthchecks.io havolasi (maxfiy)
 
     @property
     def sqlite_path(self) -> str | None:
@@ -34,4 +35,5 @@ def load_config() -> Config:
         database_url=os.getenv("DATABASE_URL", "sqlite+aiosqlite:///bot.db"),
         default_timezone=os.getenv("DEFAULT_TIMEZONE", "Asia/Tashkent"),
         admin_id=int(admin_id) if admin_id else None,
+        healthcheck_url=os.getenv("HEALTHCHECK_URL", "").strip() or None,
     )

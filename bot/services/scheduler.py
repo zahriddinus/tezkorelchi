@@ -8,6 +8,7 @@ ular har `nag_interval` daqiqada `nag_count` martagacha takrorlanadi.
 
 import asyncio
 import logging
+import time
 from datetime import datetime, timedelta
 
 from aiogram import Bot
@@ -31,6 +32,8 @@ from bot.utils.timeutils import utcnow
 logger = logging.getLogger(__name__)
 
 CHECK_INTERVAL = 30  # soniya
+
+last_success = time.monotonic()  # oxirgi muvaffaqiyatli tekshiruv (heartbeat.py uchun)
 
 
 def next_repeat_at(reminder: Reminder, now: datetime) -> datetime | None:
@@ -131,10 +134,12 @@ async def send_due_reminders(bot: Bot, sessionmaker: async_sessionmaker) -> None
 
 
 async def reminder_loop(bot: Bot, sessionmaker: async_sessionmaker) -> None:
+    global last_success
     logger.info("Eslatmalar jarayoni ishga tushdi")
     while True:
         try:
             await send_due_reminders(bot, sessionmaker)
+            last_success = time.monotonic()
         except Exception:
             logger.exception("Eslatmalarni tekshirishda xato")
         await asyncio.sleep(CHECK_INTERVAL)
