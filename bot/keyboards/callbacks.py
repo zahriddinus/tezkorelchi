@@ -32,7 +32,7 @@ class OffsetCb(CallbackData, prefix="off"):
 
 
 class TaskCb(CallbackData, prefix="task"):
-    action: str  # view | done | delete | snooze | ack
+    action: str  # view | done | delete | restore | snooze | ack
     task_id: int
 
 
@@ -57,7 +57,7 @@ class PageCb(CallbackData, prefix="page"):
 
 
 class SettingsCb(CallbackData, prefix="set"):
-    section: str  # main | lang | tz | nag | sound | nosound | voice | voice_on (taklifdan)
+    section: str  # main | lang | tz | alerts | digests | nag | sound | nosound | voice | voice_on (taklifdan)
 
 
 class LangCb(CallbackData, prefix="lang"):

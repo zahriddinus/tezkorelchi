@@ -74,6 +74,16 @@ TEXTS = {
         "Qaytadan boshlang: ➕ Yangi ish yoki 📋 Ishlarim."
     ),
 
+    # ---------- Ovozli va boshqa xabarlar ----------
+    "voice_note": "🎤 Yozish o'rniga ovozli xabar yuborsangiz ham bo'ladi. <i>Uni matnga Google xizmati aylantiradi.</i>",
+    "voice_heard": "🎤 Eshitdim: <i>{text}</i>",
+    "voice_unsupported": "🎤 Ovozli xabarni hozircha tushunmayman. Iltimos, yozib yuboring.\nMasalan: <code>Majlis ertaga 10:00</code>",
+    "voice_too_long": "🎤 Ovozli xabar juda uzun. {limit} soniyadan qisqaroq gapiring.",
+    "voice_failed": "🎤 Hozir ovozni matnga aylantirib bo'lmadi. Birozdan keyin qayta urinib ko'ring yoki yozib yuboring.",
+    "voice_empty": "🎤 Gapni eshita olmadim. Telefonga yaqinroq gapiring yoki yozib yuboring.",
+    "only_text": "🤔 Men matnni tushunaman. Ish nomini va vaqtini yozing.\nMasalan: <code>Majlis ertaga 10:00</code>",
+    "unknown_command": "🤔 Bunday buyruq yo'q. Hamma buyruqlar: /help",
+
     # ---------- Umumiy tugma va javoblar ----------
     "btn_cancel": "❌ Bekor qilish",
     "btn_back": "⬅️ Orqaga",
@@ -145,7 +155,7 @@ TEXTS = {
     ),
     "btn_tip_voice": "🗣 Ish nomini o'qib bersin",
     "btn_tip_sound": "🔊 Budilnik ohangini o'rnatish",
-    "tip_declined": "👌 Mayli. Keyin kerak bo'lsa: <b>⚙️ Sozlamalar</b> da 🗣 va 🔊 tugmalari bor.",
+    "tip_declined": "👌 Mayli. Keyin kerak bo'lsa: <b>⚙️ Sozlamalar → 🔔 Eslatmalar</b>.",
 
     # ---------- Ish kartasi va ro'yxatlar ----------
     "overdue_mark": "⚠️ <i>Vaqti o'tgan</i>",
@@ -175,6 +185,8 @@ TEXTS = {
     "well_done": "Barakalla! 👏",
     "task_deleted": "🗑 O'chirildi: <s>{title}</s>",
     "task_deleted_alert": "O'chirildi",
+    "btn_restore": "↩️ Qaytarish",
+    "task_restored": "↩️ <b>Qaytarildi!</b>",
     "acknowledged": "👌 <i>Ko'rdingiz. Ish ro'yxatda qoldi.</i>",
     "acknowledged_alert": "Yaxshi, boshqa takrorlamayman 👌",
     "snoozed": "⏰ <i>{n} daqiqadan keyin yana eslataman.</i>",
@@ -220,6 +232,10 @@ TEXTS = {
     "row_evening": "🌙 Kechki xulosa: <b>{value}</b>",
     "state": "Holati: <b>{value}</b>",
     "btn_lang": "🌐 Til / Язык / Language",
+    "btn_alerts": "🔔 Eslatmalar",
+    "btn_digests": "📊 Xulosalar",
+    "alerts_title": "🔔 <b>Eslatmalar</b>",
+    "digests_title": "📊 <b>Xulosalar</b>",
     "btn_tz": "🌍 Vaqt zonasi",
     "btn_nag_settings": "🔁 Qat'iy rejim",
     "btn_sound": "🔊 Budilnik ovozi",
@@ -257,7 +273,7 @@ TEXTS = {
     "voice_enabled": (
         "✅ <b>Yoqildi: {voice}</b>\n\n"
         "Vaqti kelganda ish nomini o'qib beraman: ▶️ ni bosib eshitasiz.\n"
-        "O'chirish: <b>⚙️ Sozlamalar → 🗣 Ish nomini o'qib berish</b>"
+        "O'chirish: <b>⚙️ Sozlamalar → 🔔 Eslatmalar → 🗣</b>"
     ),
     "voice_sample_title": "Dori ichish",
     "voice_sample": "👆 Namuna: eslatmalar shunday o'qiladi.",

@@ -1,4 +1,4 @@
-"""Oxirgi chora: boshqa hech bir handler mos kelmagan tugma bosilishlari.
+"""Oxirgi chora: boshqa hech bir handler mos kelmagan tugma va xabarlar (bot jim turmasligi uchun).
 
 Asosan bot qayta ishga tushganda (deploy) yarim qolgan "yangi ish qo'shish"
 jarayoni xotiradan o'chadi, eski xabardagi tugmalar esa qoladi. Ularni bossa,
@@ -9,10 +9,10 @@ Bu router get_root_router() da ENG OXIRIDA bo'lishi shart.
 
 import logging
 
-from aiogram import Router
+from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery
+from aiogram.types import CallbackQuery, Message
 
 from bot.i18n import t
 
@@ -31,3 +31,16 @@ async def stale_button(call: CallbackQuery, state: FSMContext) -> None:
         await call.message.edit_reply_markup(reply_markup=None)
     except (TelegramBadRequest, AttributeError):
         pass
+
+
+@router.message(F.text)
+async def unknown_command(message: Message) -> None:
+    await message.answer(t("unknown_command"))
+
+
+@router.message(
+    F.photo | F.video | F.video_note | F.animation | F.sticker | F.document | F.audio | F.contact | F.location,
+    ~F.media_group_id,  # albomdagi har bir rasmga alohida javob yozmaslik uchun
+)
+async def unsupported_message(message: Message) -> None:
+    await message.answer(t("only_text"))

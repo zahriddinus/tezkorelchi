@@ -14,7 +14,7 @@ from bot.db import repo
 from bot.db.models import Task, TaskStatus, User
 from bot.i18n import t
 from bot.keyboards.callbacks import DoneCb, PageCb, TaskCb
-from bot.keyboards.inline import SNOOZE_MINUTES, due_stamp, task_card_kb, tasks_list_kb
+from bot.keyboards.inline import SNOOZE_MINUTES, due_stamp, restore_kb, task_card_kb, tasks_list_kb
 from bot.keyboards.reply import BTN_TASKS, BTN_TODAY
 from bot.utils.formatting import task_card_text
 from bot.utils.telegram import message_html, safe_edit
@@ -118,6 +118,19 @@ async def recurring_done(call: CallbackQuery, callback_data: DoneCb, session: As
 
 @router.callback_query(TaskCb.filter())
 async def task_action(call: CallbackQuery, callback_data: TaskCb, session: AsyncSession, user: User) -> None:
+    if callback_data.action == "restore":
+        restored = await repo.restore_task(session, user.id, callback_data.task_id)
+        if restored is None:  # muddati o'tgan yoki allaqachon qaytarilgan
+            await call.answer(t("task_not_found"), show_alert=True)
+            return
+        await safe_edit(
+            call.message,
+            f"{t('task_restored')}\n\n{task_card_text(restored, user.timezone)}",
+            task_card_kb(restored),
+        )
+        await call.answer()
+        return
+
     task = await repo.get_task(session, user.id, callback_data.task_id)
     if task is None:
         await call.answer(t("task_not_found"), show_alert=True)
@@ -140,7 +153,7 @@ async def task_action(call: CallbackQuery, callback_data: TaskCb, session: Async
 
         case "delete":
             await repo.delete_task(session, task)
-            await safe_edit(call.message, t("task_deleted", title=title))
+            await safe_edit(call.message, t("task_deleted", title=title), restore_kb(task.id))
             await call.answer(t("task_deleted_alert"))
 
         case "ack":

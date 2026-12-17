@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 
 from aiogram.types import User as TgUser
-from sqlalchemy import delete, func, insert, or_, select, update
+from sqlalchemy import ColumnElement, delete, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import noload
@@ -195,7 +195,7 @@ async def update_task(
 
 async def get_task(session: AsyncSession, user_id: int, task_id: int) -> Task | None:
     result = await session.execute(
-        select(Task).where(Task.id == task_id, Task.user_id == user_id)
+        select(Task).where(Task.id == task_id, Task.user_id == user_id, Task.status != TaskStatus.DELETED)
     )
     return result.unique().scalar_one_or_none()
 
@@ -247,7 +247,8 @@ async def advance_task(session: AsyncSession, task: Task, *, done: bool) -> bool
     result = await session.execute(
         update(Task)
         .where(Task.id == task.id, Task.due_at == task.due_at, Task.status == TaskStatus.ACTIVE)
-        .values(due_at=next_due)
+        # Xabar ID si tozalanadi: o'tgan safar xabari chatda qoladi ("Bajarildi"ni kech bossa ham bo'ladi)
+        .values(due_at=next_due, reminder_message_id=None)
         .execution_options(synchronize_session=False)
     )
     moved = result.rowcount > 0
@@ -312,6 +313,12 @@ async def count_overdue(session: AsyncSession, user_id: int, before: datetime) -
     return result.scalar_one()
 
 
+def _not_deleted(model: type[Task] | type[Occurrence]) -> ColumnElement[bool]:
+    if model is Task:
+        return Task.status != TaskStatus.DELETED
+    return Occurrence.task_id.not_in(select(Task.id).where(Task.status == TaskStatus.DELETED))
+
+
 async def list_day_results(
     session: AsyncSession, user_id: int, start: datetime, end: datetime
 ) -> list[tuple[datetime, str, bool]]:
@@ -323,7 +330,7 @@ async def list_day_results(
     )
     past = await session.execute(
         select(Occurrence.due_at, Occurrence.title, Occurrence.done_at).where(
-            Occurrence.user_id == user_id, Occurrence.due_at >= start, Occurrence.due_at < end
+            Occurrence.user_id == user_id, Occurrence.due_at >= start, Occurrence.due_at < end, _not_deleted(Occurrence)
         )
     )
     return [(due, title, True) for due, title in finished] + [
@@ -341,6 +348,7 @@ async def count_done_other_days(session: AsyncSession, user_id: int, start: date
                 model.done_at >= start,
                 model.done_at < end,
                 or_(model.due_at < start, model.due_at >= end),
+                _not_deleted(model),
             )
         )
         total += result.scalar_one()
@@ -370,11 +378,30 @@ async def mark_done(session: AsyncSession, task: Task) -> None:
 
 
 async def delete_task(session: AsyncSession, task: Task) -> None:
-    # Scheduler shu orada qo'shgan takror egasiz qolmasligi uchun eslatmalar to'g'ridan-to'g'ri o'chiriladi
-    await session.execute(delete(Reminder).where(Reminder.task_id == task.id))
-    await session.execute(delete(Occurrence).where(Occurrence.task_id == task.id))
-    await session.refresh(task, ["reminders"])
-    await session.delete(task)
+    """Ishni yashiradi. restore_task() bilan qaytarsa bo'ladi, keyin purge_deleted() butunlay o'chiradi."""
+    task.status = TaskStatus.DELETED
+    task.deleted_at = utcnow()
+    await session.commit()
+
+
+async def restore_task(session: AsyncSession, user_id: int, task_id: int) -> Task | None:
+    result = await session.execute(
+        select(Task).where(Task.id == task_id, Task.user_id == user_id, Task.status == TaskStatus.DELETED)
+    )
+    task = result.unique().scalar_one_or_none()
+    if task is not None:
+        task.status = TaskStatus.DONE if task.done_at else TaskStatus.ACTIVE
+        task.deleted_at = None
+        await session.commit()
+    return task
+
+
+async def purge_deleted(session: AsyncSession, before: datetime) -> None:
+    """Qaytarish muddati o'tgan ishlarni bazadan butunlay o'chiradi."""
+    expired = select(Task.id).where(Task.status == TaskStatus.DELETED, Task.deleted_at < before)
+    for model in (Reminder, Occurrence):
+        await session.execute(delete(model).where(model.task_id.in_(expired)))
+    await session.execute(delete(Task).where(Task.status == TaskStatus.DELETED, Task.deleted_at < before))
     await session.commit()
 
 
@@ -508,11 +535,11 @@ async def drop_repeat(session: AsyncSession, repeat_id: int | None) -> None:
     await session.commit()
 
 
-async def set_prev_message(session: AsyncSession, repeat_id: int, message_id: int) -> None:
+async def set_reminder_message(session: AsyncSession, task_id: int, message_id: int) -> None:
     await session.execute(
-        update(Reminder)
-        .where(Reminder.id == repeat_id)
-        .values(prev_message_id=message_id)
+        update(Task)
+        .where(Task.id == task_id)
+        .values(reminder_message_id=message_id)
         .execution_options(synchronize_session=False)
     )
     await session.commit()

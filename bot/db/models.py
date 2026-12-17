@@ -15,6 +15,7 @@ class Base(DeclarativeBase):
 class TaskStatus:
     ACTIVE = "active"
     DONE = "done"
+    DELETED = "deleted"  # ↩️ bilan qaytarsa bo'ladi, bir kundan keyin butunlay o'chadi
 
 
 class User(Base):
@@ -53,6 +54,9 @@ class Task(Base):
     due_at: Mapped[datetime] = mapped_column(DateTime, index=True)  # UTC
     status: Mapped[str] = mapped_column(String(16), default=TaskStatus.ACTIVE, index=True)
     done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # bir martalik ish uchun
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Chatdagi oxirgi eslatma xabari: yangisi kelganda o'chiriladi
+    reminder_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     nag: Mapped[bool] = mapped_column(Boolean, default=True)  # shu ish uchun qat'iy rejim
     # Takrorlanish qoidasi (utils/recurrence.py), bo'sh = bir martalik. due_at doim navbatdagi vaqt
     recurrence: Mapped[str] = mapped_column(String(32), default="")
@@ -81,8 +85,6 @@ class Reminder(Base):
     sent: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     # 0 = oddiy eslatma, 1, 2, ... = qat'iy rejimdagi takror raqami
     attempt: Mapped[int] = mapped_column(Integer, default=0)
-    # Takror yuborilganda tugmalari olib tashlanadigan oldingi xabar
-    prev_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     task: Mapped[Task] = relationship(back_populates="reminders", lazy="joined")
 

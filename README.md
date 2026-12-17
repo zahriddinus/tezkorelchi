@@ -43,7 +43,8 @@ bot/
 │   ├── tasks.py         # ro'yxat, bugun, bajarildi / o'chirish / keyinroq
 │   ├── edit_task.py     # ishni tahrirlash
 │   ├── settings.py      # til, vaqt zonasi, qat'iy rejim, budilnik ovozi, o'qib berish
-│   └── fallback.py      # eskirgan tugmalar
+│   ├── voice.py         # ovozli xabar: matnga aylanadi, keyin yozilgandek ishlanadi
+│   └── fallback.py      # eskirgan tugmalar, tushunarsiz xabarlar
 ├── assets/*.mp3         # bildirishnoma uchun 5 ta ovoz (5 soniya / 300 KB gacha)
 ├── keyboards/
 │   ├── reply.py         # pastki menyu
@@ -56,6 +57,7 @@ bot/
 │   ├── heartbeat.py     # healthchecks.io signali
 │   ├── profile.py       # bot tavsifi va buyruqlar menyusi
 │   ├── parser.py        # "Doktor ertaga 14:30" kabi matnni tushunish (3 tilda, testlari: tests/)
+│   ├── stt.py           # ovozli xabarni matnga aylantirish (Gemini)
 │   ├── tts.py           # ish nomini ovozga aylantirish
 │   └── scheduler.py     # vaqti kelgan eslatmalarni yuborish
 └── utils/               # vaqt, takrorlanish qoidalari, matnlar, telegram yordamchilar
@@ -79,6 +81,9 @@ bot/
   Aytadigan gap bo'lmasa yuborilmaydi.
 - **Ish nomini o'qib berish** (standart holatda o'chiq): eslatma ovozli xabar bo'lib keladi (`services/tts.py`,
   `edge-tts`). Xizmat ishlamasa, eslatma oddiy matn bo'lib ketadi.
+- **Ovozli xabar** (`handlers/voice.py`, `services/stt.py`): `.env` da `GEMINI_API_KEY` bo'lsa ishlaydi.
+- **Bitta ish, bitta xabar:** yangi eslatma kelganda o'sha ishning eski eslatmasi chatdan o'chiriladi.
+- **O'chirilgan ish** bir kun davomida `deleted` holatida turadi va ↩️ bilan qaytariladi, keyin butunlay o'chadi.
 - Telegram vaqtincha ishlamasa, eslatma navbatda qoladi va keyingi tekshiruvda qayta yuboriladi.
 - Modelga yangi ustun qo'shilsa, uni `bot/db/base.py` dagi `NEW_COLUMNS` ga ham yozish kerak:
   eski baza ishga tushishda o'zi yangilanadi.

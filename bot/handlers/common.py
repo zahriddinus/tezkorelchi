@@ -5,6 +5,7 @@ from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineQuery, Message
 
+from bot.config import Config
 from bot.db.models import User
 from bot.i18n import t
 from bot.keyboards.callbacks import CANCEL, NOOP
@@ -15,22 +16,25 @@ from bot.utils.telegram import safe_edit
 router = Router(name="common")
 
 
-def start_text(name: str, user: User) -> str:
-    return "\n\n".join(
-        [t("start", name=escape(name), tz=timezone_label(user.timezone)), t("help"), t("privacy")]
-    )
+def help_text(config: Config) -> str:
+    return f"{t('help')}\n\n{t('voice_note')}" if config.gemini_api_key else t("help")
+
+
+def start_text(name: str, user: User, config: Config) -> str:
+    welcome = t("start", name=escape(name), tz=timezone_label(user.timezone))
+    return "\n\n".join([welcome, help_text(config), t("privacy")])
 
 
 @router.message(CommandStart())
-async def cmd_start(message: Message, state: FSMContext, user: User) -> None:
+async def cmd_start(message: Message, state: FSMContext, user: User, config: Config) -> None:
     await state.clear()
-    await message.answer(start_text(message.from_user.first_name, user), reply_markup=main_menu())
+    await message.answer(start_text(message.from_user.first_name, user, config), reply_markup=main_menu())
     await message.answer("🌐 Til / Язык / Language", reply_markup=lang_kb(start=True))
 
 
 @router.message(Command("help"))
-async def cmd_help(message: Message) -> None:
-    await message.answer(t("help"), reply_markup=main_menu())
+async def cmd_help(message: Message, config: Config) -> None:
+    await message.answer(help_text(config), reply_markup=main_menu())
 
 
 @router.message(Command("cancel"))

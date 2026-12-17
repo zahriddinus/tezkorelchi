@@ -1,6 +1,6 @@
 from aiogram import Router
 
-from bot.handlers import admin, common, edit_task, fallback, new_task, settings, tasks
+from bot.handlers import admin, common, edit_task, fallback, new_task, settings, tasks, voice
 
 
 def get_root_router() -> Router:
@@ -9,6 +9,7 @@ def get_root_router() -> Router:
     # shuning uchun ular oxirida turadi
     root.include_routers(
         admin.router,
+        voice.router,
         common.router,
         settings.router,
         tasks.router,

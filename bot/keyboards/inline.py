@@ -177,6 +177,10 @@ def task_card_kb(task: Task, back: bool = False) -> InlineKeyboardMarkup:
     return _kb(rows)
 
 
+def restore_kb(task_id: int) -> InlineKeyboardMarkup:
+    return _kb([[Btn(text=t("btn_restore"), callback_data=TaskCb(action="restore", task_id=task_id).pack())]])
+
+
 def edit_title_kb(current_title: str) -> InlineKeyboardMarkup:
     """Tugma bosilganda joriy nom xabar yozish maydoniga qo'yiladi (oldida @bot_username bilan)."""
     return _kb([
@@ -242,21 +246,36 @@ NAG_INTERVALS = [2, 3, 5, 10]  # daqiqa
 NAG_COUNTS = [3, 5, 10]
 
 
-def _settings_back() -> list[Btn]:
-    return [Btn(text=t("btn_back"), callback_data=SettingsCb(section="main").pack())]
+def _settings_back(section: str = "main") -> list[Btn]:
+    return [Btn(text=t("btn_back"), callback_data=SettingsCb(section=section).pack())]
+
+
+def _section_btn(text_key: str, section: str) -> Btn:
+    return Btn(text=t(text_key), callback_data=SettingsCb(section=section).pack())
 
 
 def settings_kb() -> InlineKeyboardMarkup:
     return _kb([
-        [Btn(text=t("btn_lang"), callback_data=SettingsCb(section="lang").pack())],
-        [Btn(text=t("btn_tz"), callback_data=SettingsCb(section="tz").pack())],
-        [Btn(text=t("btn_nag_settings"), callback_data=SettingsCb(section="nag").pack())],
-        [Btn(text=t("btn_sound"), callback_data=SettingsCb(section="sound").pack())],
-        [Btn(text=t("btn_voice"), callback_data=SettingsCb(section="voice").pack())],
-        [
-            Btn(text=t("btn_morning"), callback_data=DigestMenuCb(kind="morning").pack()),
-            Btn(text=t("btn_evening"), callback_data=DigestMenuCb(kind="evening").pack()),
-        ],
+        [_section_btn("btn_lang", "lang")],
+        [_section_btn("btn_tz", "tz")],
+        [_section_btn("btn_alerts", "alerts"), _section_btn("btn_digests", "digests")],
+    ])
+
+
+def alerts_kb() -> InlineKeyboardMarkup:
+    return _kb([
+        [_section_btn("btn_nag_settings", "nag")],
+        [_section_btn("btn_sound", "sound")],
+        [_section_btn("btn_voice", "voice")],
+        _settings_back(),
+    ])
+
+
+def digests_kb() -> InlineKeyboardMarkup:
+    return _kb([
+        [Btn(text=t("btn_morning"), callback_data=DigestMenuCb(kind="morning").pack())],
+        [Btn(text=t("btn_evening"), callback_data=DigestMenuCb(kind="evening").pack())],
+        _settings_back(),
     ])
 
 
@@ -278,7 +297,7 @@ def digest_settings_kb(kind: str, hour: int, minute: int) -> InlineKeyboardMarku
         callback_data=DigestMenuCb(kind=kind, typing=True).pack(),
     )
     rows = _chunks([*(option(h, f"{h:02d}:00") for h in DIGEST_HOURS[kind]), custom], 3)
-    return _kb([*rows, [option(DIGEST_OFF, t("btn_off"))], _settings_back()])
+    return _kb([*rows, [option(DIGEST_OFF, t("btn_off"))], _settings_back("digests")])
 
 
 def digest_time_kb(kind: str) -> InlineKeyboardMarkup:
@@ -300,7 +319,7 @@ def voice_kb(user: User) -> InlineKeyboardMarkup:
     return _kb([
         [option(name, label, user.voice == name) for name, label in t("voices").items()],
         [option("off", t("btn_off"), not user.voice)],
-        _settings_back(),
+        _settings_back("alerts"),
     ])
 
 
@@ -339,7 +358,7 @@ def nag_kb(user: User) -> InlineKeyboardMarkup:
     if user.nag_enabled:
         rows.append([option("interval", v, user.nag_interval, t("btn_minutes", n=v)) for v in NAG_INTERVALS])
         rows.append([option("count", v, user.nag_count, t("btn_times", n=v)) for v in NAG_COUNTS])
-    return _kb(rows + [_settings_back()])
+    return _kb(rows + [_settings_back("alerts")])
 
 
 def lang_kb(start: bool = False) -> InlineKeyboardMarkup:

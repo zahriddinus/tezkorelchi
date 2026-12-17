@@ -24,11 +24,12 @@ NEW_COLUMNS = [
     ("users", "evening_minute", "INTEGER NOT NULL DEFAULT 0"),
     ("users", "evening_date", "VARCHAR(10) NOT NULL DEFAULT ''"),
     ("tasks", "done_at", "DATETIME"),
+    ("tasks", "deleted_at", "DATETIME"),
+    ("tasks", "reminder_message_id", "INTEGER"),
     ("tasks", "nag", "BOOLEAN NOT NULL DEFAULT TRUE"),
     ("tasks", "recurrence", "VARCHAR(32) NOT NULL DEFAULT ''"),
     ("tasks", "offsets", "VARCHAR(64) NOT NULL DEFAULT ''"),
     ("reminders", "attempt", "INTEGER NOT NULL DEFAULT 0"),
-    ("reminders", "prev_message_id", "INTEGER"),
 ]
 
 

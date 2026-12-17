@@ -7,6 +7,7 @@ ular har `nag_interval` daqiqada `nag_count` martagacha takrorlanadi.
 """
 
 import asyncio
+import contextlib
 import logging
 import time
 from datetime import datetime, timedelta
@@ -33,6 +34,7 @@ from bot.utils.timeutils import utcnow
 logger = logging.getLogger(__name__)
 
 CHECK_INTERVAL = 10  # soniya
+RESTORE_PERIOD = timedelta(days=1)  # o'chirilgan ishni shuncha vaqt qaytarsa bo'ladi
 TTS_PARALLEL = 5  # bir vaqtda nechta ovoz tayyorlanadi
 
 last_success = time.monotonic()  # oxirgi muvaffaqiyatli tekshiruv (heartbeat.py uchun)
@@ -61,13 +63,15 @@ async def _send(
     return await bot.send_message(chat_id, text, reply_markup=kb)
 
 
-async def _remove_old_buttons(bot: Bot, chat_id: int, message_id: int) -> None:
+async def _remove_old_message(bot: Bot, chat_id: int, message_id: int) -> None:
+    """Bitta ish uchun chatda bitta eslatma turadi: eskisi o'chiriladi."""
     try:
-        await bot.edit_message_reply_markup(chat_id=chat_id, message_id=message_id, reply_markup=None)
-    except TelegramBadRequest:
-        pass  # xabar o'chirilgan yoki tugmalari allaqachon olingan
+        await bot.delete_message(chat_id, message_id)
+    except TelegramBadRequest:  # 48 soatdan eski xabarni o'chirib bo'lmaydi yoki foydalanuvchi o'zi o'chirgan
+        with contextlib.suppress(TelegramBadRequest):
+            await bot.edit_message_reply_markup(chat_id=chat_id, message_id=message_id, reply_markup=None)
     except Exception:
-        logger.warning("Eski xabar tugmalarini olib bo'lmadi", exc_info=True)
+        logger.warning("Eski eslatmani o'chirib bo'lmadi", exc_info=True)
 
 
 async def _prepare_voices(reminders: list[Reminder]) -> dict[int, bytes | None]:
@@ -143,10 +147,9 @@ async def send_due_reminders(bot: Bot, sessionmaker: async_sessionmaker) -> None
                 await repo.drop_repeat(session, repeat_id)
                 continue
 
-            if repeat_id is not None:
-                await repo.set_prev_message(session, repeat_id, message.message_id)
-            if reminder.prev_message_id:
-                await _remove_old_buttons(bot, task.user_id, reminder.prev_message_id)
+            await repo.set_reminder_message(session, task.id, message.message_id)
+            if task.reminder_message_id:
+                await _remove_old_message(bot, task.user_id, task.reminder_message_id)
 
             await asyncio.sleep(0.05)  # Telegram limitlaridan oshmaslik uchun
 
@@ -158,6 +161,11 @@ async def roll_over_tasks(sessionmaker: async_sessionmaker) -> None:
             await repo.advance_task(session, task, done=False)
 
 
+async def purge_deleted_tasks(sessionmaker: async_sessionmaker) -> None:
+    async with sessionmaker() as session:
+        await repo.purge_deleted(session, utcnow() - RESTORE_PERIOD)
+
+
 async def reminder_loop(bot: Bot, sessionmaker: async_sessionmaker) -> None:
     global last_success
     logger.info("Eslatmalar jarayoni ishga tushdi")
@@ -165,6 +173,7 @@ async def reminder_loop(bot: Bot, sessionmaker: async_sessionmaker) -> None:
         try:
             await send_due_reminders(bot, sessionmaker)
             await roll_over_tasks(sessionmaker)
+            await purge_deleted_tasks(sessionmaker)
             last_success = time.monotonic()
         except Exception:
             logger.exception("Eslatmalarni tekshirishda xato")

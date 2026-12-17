@@ -14,7 +14,7 @@ from bot.handlers.common import start_text
 from bot.i18n import LANGUAGES, get_lang, set_lang, t
 from bot.keyboards.callbacks import DigestCb, DigestMenuCb, LangCb, NagCb, SettingsCb, TzCb, VoiceCb
 from bot.keyboards.inline import (
-    DIGEST_HOURS, DIGEST_OFF, NAG_COUNTS, NAG_INTERVALS, TIMEZONES, nag_kb, settings_kb, timezone_kb, timezone_label,
+    DIGEST_HOURS, DIGEST_OFF, NAG_COUNTS, NAG_INTERVALS, TIMEZONES, alerts_kb, digests_kb, nag_kb, settings_kb, timezone_kb, timezone_label,
     digest_settings_kb, digest_time_kb, lang_kb, voice_choice_kb, voice_kb,
 )
 from bot.keyboards.reply import BTN_NEW, BTN_SETTINGS, BTN_TASKS, BTN_TODAY, main_menu
@@ -60,17 +60,31 @@ def _now_row(user: User) -> str:
     return t("row_now", value=f"{local_now(user.timezone):%H:%M}")
 
 
-def settings_text(user: User) -> str:
+def _alert_rows(user: User) -> list[str]:
     nag = t("nag_value", interval=user.nag_interval, count=user.nag_count) if user.nag_enabled else t("state_off")
+    return [t("row_nag", value=nag), t("row_voice", value=_voice_label(user))]
+
+
+def _digest_rows(user: User) -> list[str]:
+    return [t(f"row_{kind}", value=_digest_label(user, kind)) for kind in DIGEST_HOURS]
+
+
+def alerts_text(user: User) -> str:
+    return "\n".join([t("alerts_title") + "\n", *_alert_rows(user)])
+
+
+def digests_text(user: User) -> str:
+    return "\n".join([t("digests_title") + "\n", *_digest_rows(user)])
+
+
+def settings_text(user: User) -> str:
     return "\n".join([
         t("settings_title") + "\n",
         t("row_lang", value=LANGUAGES[get_lang()]),
         t("row_tz", value=timezone_label(user.timezone)),
         _now_row(user),
-        t("row_nag", value=nag),
-        t("row_voice", value=_voice_label(user)),
-        t("row_morning", value=_digest_label(user, "morning")),
-        t("row_evening", value=_digest_label(user, "evening")),
+        *_alert_rows(user),
+        *_digest_rows(user),
     ])
 
 
@@ -112,6 +126,10 @@ async def open_section(
     match callback_data.section:
         case "lang":
             await safe_edit(call.message, t("row_lang", value=LANGUAGES[get_lang()]), lang_kb())
+        case "alerts":
+            await safe_edit(call.message, alerts_text(user), alerts_kb())
+        case "digests":
+            await safe_edit(call.message, digests_text(user), digests_kb())
         case "tz":
             await safe_edit(call.message, tz_text(user), timezone_kb(user.timezone))
         case "nag":
@@ -168,7 +186,7 @@ async def choose_language(
         return
 
     # Pastki menyu faqat yangi xabar bilan almashadi
-    text = start_text(call.from_user.first_name, user) if callback_data.start else t("lang_changed")
+    text = start_text(call.from_user.first_name, user, config) if callback_data.start else t("lang_changed")
     await call.message.answer(text, reply_markup=main_menu())
     await set_chat_commands(bot, config, user.id, code)
 

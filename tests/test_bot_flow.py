@@ -1,0 +1,345 @@
+"""Botni boshidan oxirigacha sinash: soxta Telegram, haqiqiy baza va handlerlar."""
+
+import asyncio
+import io
+import itertools
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from aiogram import Bot, Dispatcher
+from aiogram.client.default import DefaultBotProperties
+from aiogram.client.session.base import BaseSession
+from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.methods import AnswerCallbackQuery, DeleteMessage, SendMessage, SendVoice
+from aiogram.types import CallbackQuery, Chat, Message, PhotoSize, Update, User, Voice
+from aiohttp import web
+from sqlalchemy import select, text, update
+
+from bot.config import Config
+from bot.db import repo
+from bot.db.base import create_db, init_db
+from bot.db.models import Reminder, Task, TaskStatus
+from bot.handlers import get_root_router
+from bot.i18n import LOCALES, set_lang
+from bot.middlewares.db import DbMiddleware
+from bot.services import scheduler, stt, tts
+from bot.utils.timeutils import to_local, utcnow
+
+USER_ID = 777
+TZ = "Asia/Tashkent"
+CHAT = Chat(id=USER_ID, type="private")
+
+
+class FakeTelegram(BaseSession):
+    def __init__(self):
+        super().__init__()
+        self.calls = []
+        self.ids = itertools.count(1000)
+
+    async def close(self):
+        pass
+
+    async def stream_content(self, *args, **kwargs):
+        yield b""
+
+    async def make_request(self, bot, method, timeout=None):
+        self.calls.append(method)
+        if isinstance(method, (SendMessage, SendVoice)):
+            return Message(message_id=next(self.ids), date=datetime.now(UTC), chat=CHAT, text="x").as_(bot)
+        return True
+
+
+class App:
+    """Foydalanuvchi nomidan yozadi va tugma bosadi."""
+
+    def __init__(self, dp: Dispatcher, bot: Bot, sessions, lang: str):
+        self.dp, self.bot, self.sessions = dp, bot, sessions
+        self.user = User(id=USER_ID, is_bot=False, first_name="Ali", language_code=lang)
+        self.updates = itertools.count(1)
+
+    @property
+    def calls(self):
+        return self.bot.session.calls
+
+    async def send(self, **content):
+        self.calls.clear()
+        message = Message(message_id=1, date=datetime.now(UTC), chat=CHAT, from_user=self.user, **content)
+        await self.dp.feed_update(self.bot, Update(update_id=next(self.updates), message=message))
+
+    async def say(self, value: str):
+        await self.send(text=value)
+
+    async def voice(self, duration: int = 3):
+        await self.send(voice=Voice(file_id="a", file_unique_id="b", duration=duration))
+
+    async def press(self, data: str):
+        self.calls.clear()
+        message = Message(message_id=50, date=datetime.now(UTC), chat=CHAT, text="x")
+        call = CallbackQuery(id="1", from_user=self.user, chat_instance="1", data=data, message=message)
+        await self.dp.feed_update(self.bot, Update(update_id=next(self.updates), callback_query=call))
+
+    @property
+    def text(self) -> str:
+        return "\n".join(getattr(c, "text", None) or getattr(c, "caption", None) or "" for c in self.calls)
+
+    @property
+    def buttons(self) -> list[str]:
+        keyboards = [c.reply_markup for c in self.calls if hasattr(getattr(c, "reply_markup", None), "inline_keyboard")]
+        return [b.callback_data for kb in keyboards for row in kb.inline_keyboard for b in row if b.callback_data]
+
+    async def tasks(self) -> list[Task]:
+        async with self.sessions() as session:
+            return list((await session.execute(select(Task).order_by(Task.id))).unique().scalars())
+
+    async def remind(self, task_id: int) -> list:
+        """Navbatdagi eslatmalar vaqtini hoziroqqa suradi va yuboradi."""
+        async with self.sessions() as session:
+            await session.execute(
+                update(Reminder).where(Reminder.task_id == task_id, Reminder.sent.is_(False))
+                .values(remind_at=utcnow() - timedelta(seconds=1))
+            )
+            await session.commit()
+        self.calls.clear()
+        await scheduler.send_due_reminders(self.bot, self.sessions)
+        return [c for c in self.calls if isinstance(c, (SendMessage, SendVoice))]
+
+    async def new_task(self, title="Dori", offsets=(0,), recurrence="") -> int:
+        async with self.sessions() as session:
+            due = utcnow() + timedelta(seconds=60 if recurrence else -5)
+            return (await repo.create_task(session, USER_ID, title, due, list(offsets), True, recurrence)).id
+
+
+def run(scenario, tmp_path, lang="uz", key=None):
+    async def main():
+        engine, sessions = create_db(f"sqlite+aiosqlite:///{(tmp_path / 't.db').as_posix()}")
+        await init_db(engine)
+        config = Config("1:A", "x", TZ, None, gemini_api_key=key)
+        bot = Bot("1:A", session=FakeTelegram(), default=DefaultBotProperties(parse_mode="HTML"))
+        dp = Dispatcher(storage=MemoryStorage(), config=config)
+        dp.update.middleware(DbMiddleware(sessions, TZ))
+        router = get_root_router()
+        dp.include_router(router)
+        try:
+            app = App(dp, bot, sessions, lang)
+            await app.say("/start")
+            await scenario(app)
+        finally:
+            for child in list(router.sub_routers):  # modul routerlari keyingi testda qayta ulanadi
+                child._parent_router = None
+            set_lang("uz")
+            await engine.dispose()
+
+    asyncio.run(main())
+
+
+@pytest.mark.parametrize(("lang", "sentence", "title", "hour"), [
+    ("uz", "Majlis ertaga soat 3 da", "Majlis", 15),
+    ("ru", "Совещание завтра в 3 часа", "Совещание", 15),
+    ("en", "Meeting tomorrow at 3 pm", "Meeting", 15),
+])
+def test_add_in_one_message(tmp_path, lang, sentence, title, hour):
+    async def scenario(app):
+        await app.say(sentence)
+        await app.press("offsets_save")
+        assert LOCALES[lang]["task_saved"] in app.text
+        [task] = await app.tasks()
+        assert (task.title, to_local(task.due_at, TZ).hour) == (title, hour)
+
+    run(scenario, tmp_path, lang)
+
+
+@pytest.mark.parametrize("recurrence", ["", "daily"])
+def test_delete_and_restore(tmp_path, recurrence):
+    async def scenario(app):
+        task_id = await app.new_task(recurrence=recurrence)
+        await app.press(f"task:delete:{task_id}")
+        assert app.buttons == [f"task:restore:{task_id}"]
+        assert await app.remind(task_id) == []  # o'chirilgan ish eslatilmaydi
+        await app.press(f"task:done:{task_id}")
+        assert any(isinstance(c, AnswerCallbackQuery) and c.show_alert for c in app.calls)
+
+        await app.press(f"task:restore:{task_id}")
+        assert "Qaytarildi" in app.text
+        [task] = await app.tasks()
+        assert task.status == TaskStatus.ACTIVE
+        assert len(await app.remind(task_id)) == 1
+
+        await app.press(f"task:restore:{task_id}")  # ikkinchi marta bosilsa
+        assert "Qaytarildi" not in app.text
+
+    run(scenario, tmp_path)
+
+
+def test_restored_done_task_stays_done(tmp_path):
+    async def scenario(app):
+        task_id = await app.new_task()
+        for action in ("done", "delete", "restore"):
+            await app.press(f"task:{action}:{task_id}")
+        assert (await app.tasks())[0].status == TaskStatus.DONE
+
+    run(scenario, tmp_path)
+
+
+def test_deleted_task_is_purged_after_a_day(tmp_path):
+    async def scenario(app):
+        kept, purged = await app.new_task("A"), await app.new_task("B", recurrence="daily")
+        for task_id in (kept, purged):
+            await app.press(f"task:delete:{task_id}")
+        async with app.sessions() as session:
+            await session.execute(
+                update(Task).where(Task.id == purged).values(deleted_at=utcnow() - timedelta(days=1, minutes=1))
+            )
+            await session.commit()
+        await scheduler.purge_deleted_tasks(app.sessions)
+        assert [task.id for task in await app.tasks()] == [kept]
+        async with app.sessions() as session:
+            assert await session.scalar(text(f"select count(*) from reminders where task_id={purged}")) == 0
+
+    run(scenario, tmp_path)
+
+
+def test_one_reminder_message_per_task(tmp_path):
+    async def scenario(app):
+        task_id = await app.new_task()
+        await app.remind(task_id)
+        assert not any(isinstance(c, DeleteMessage) for c in app.calls)
+        for _ in range(3):  # har bir takror oldingisining o'rniga keladi
+            previous = (await app.tasks())[0].reminder_message_id
+            assert len(await app.remind(task_id)) == 1
+            assert [c.message_id for c in app.calls if isinstance(c, DeleteMessage)] == [previous]
+
+    run(scenario, tmp_path)
+
+
+def test_yesterday_message_is_kept_for_recurring(tmp_path):
+    async def scenario(app):
+        task_id = await app.new_task(recurrence="daily")
+        await app.remind(task_id)
+        button = next(b for b in app.buttons if b.startswith("rdone:"))
+        await app.press(button)
+        await app.remind(task_id)
+        assert not any(isinstance(c, DeleteMessage) for c in app.calls)
+
+    run(scenario, tmp_path)
+
+
+def test_settings_menus(tmp_path):
+    async def scenario(app):
+        await app.say("/settings")
+        assert app.buttons == ["set:lang", "set:tz", "set:alerts", "set:digests"]
+        for section, children in {
+            "alerts": ["set:nag", "set:sound", "set:voice"], "digests": ["dgm:morning:0", "dgm:evening:0"],
+        }.items():
+            await app.press(f"set:{section}")
+            assert app.buttons == [*children, "set:main"]
+            for child in children:
+                if child != "set:sound":
+                    await app.press(child)
+                    assert app.buttons[-1] == f"set:{section}"  # "Orqaga" o'z bo'limiga qaytaradi
+
+    run(scenario, tmp_path)
+
+
+def test_reading_aloud(tmp_path, monkeypatch):
+    async def synthesize(text, voice):
+        return b"audio"
+
+    monkeypatch.setattr(tts, "_synthesize", synthesize)
+    tts._cache.clear()
+
+    async def scenario(app):
+        await app.press("voice:madina:0")
+        assert any(isinstance(c, SendVoice) for c in app.calls)  # namuna
+        [reminder] = await app.remind(await app.new_task())
+        assert isinstance(reminder, SendVoice) and "Dori" in reminder.caption
+
+    run(scenario, tmp_path)
+
+
+def _fake_voice(monkeypatch, *answers):
+    queue = list(answers)
+
+    async def transcribe(audio, api_key, model):
+        assert (audio, api_key) == (b"ogg", "key")
+        return queue.pop(0)
+
+    async def download(self, file, *args, **kwargs):
+        return io.BytesIO(b"ogg")
+
+    monkeypatch.setattr(stt, "transcribe", transcribe)
+    monkeypatch.setattr(Bot, "download", download)
+
+
+def test_voice_message(tmp_path, monkeypatch):
+    _fake_voice(monkeypatch, "Majlis ertaga 10:00", "Non <olish>", "ertaga", "soat 18:00 da", None, "", "/stats")
+
+    async def scenario(app):
+        await app.voice()  # hammasi bitta gapda
+        assert "Eshitdim: <i>Majlis ertaga 10:00" in app.text
+        await app.press("offsets_save")
+
+        await app.voice()  # har bir qadam ovoz bilan
+        assert "Non &lt;olish&gt;" in app.text
+        await app.voice()
+        await app.voice()
+        await app.press("offsets_save")
+        first, second = await app.tasks()
+        assert (first.title, to_local(first.due_at, TZ).hour) == ("Majlis", 10)
+        assert (second.title, to_local(second.due_at, TZ).hour) == ("Non <olish>", 18)
+
+        for expected in ("voice_failed", "voice_empty"):
+            await app.voice()
+            assert app.text == LOCALES["uz"][expected]
+        await app.voice()
+        assert "Qachon" in app.text  # "/stats" buyruq emas, ish nomi
+        await app.voice(duration=61)
+        assert "juda uzun" in app.text
+
+    run(scenario, tmp_path, key="key")
+
+
+def test_bot_never_stays_silent(tmp_path):
+    async def scenario(app):
+        await app.voice()  # kalit sozlanmagan
+        assert app.text == LOCALES["uz"]["voice_unsupported"]
+        await app.send(photo=[PhotoSize(file_id="a", file_unique_id="b", width=1, height=1)])
+        assert app.text == LOCALES["uz"]["only_text"]
+        await app.say("/nomalum")
+        assert app.text == LOCALES["uz"]["unknown_command"]
+        await app.press("eskirgan")
+        assert app.calls
+
+    run(scenario, tmp_path)
+
+
+@pytest.mark.parametrize(("status", "body", "expected"), [
+    (200, {"candidates": [{"content": {"parts": [{"text": "o'ylash", "thought": True}, {"text": ' "Majlis\nertaga" '}]}}]},
+     "Majlis ertaga"),
+    (200, {"candidates": [{"content": {"parts": [{"text": "NO_SPEECH"}]}}]}, ""),
+    (200, {"promptFeedback": {}}, None),
+    (429, {"error": "limit"}, None),
+])
+def test_transcribe(monkeypatch, status, body, expected):
+    async def scenario():
+        seen = {}
+
+        async def handler(request):
+            seen.update(key=request.headers["x-goog-api-key"], path=request.path, json=await request.json())
+            return web.json_response(body, status=status)
+
+        server = web.Application()
+        server.router.add_post("/{model}", handler)
+        runner = web.AppRunner(server)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        port = site._server.sockets[0].getsockname()[1]
+        monkeypatch.setattr(stt, "API_URL", f"http://127.0.0.1:{port}/{{model}}")
+        try:
+            assert await stt.transcribe(b"ogg", "key", "m") == expected
+        finally:
+            await runner.cleanup()
+        assert (seen["key"], seen["path"]) == ("key", "/m")
+        assert seen["json"]["contents"][0]["parts"][1]["inline_data"] == {"mime_type": "audio/ogg", "data": "b2dn"}
+
+    asyncio.run(scenario())

@@ -74,6 +74,16 @@ TEXTS = {
         "Please start again: ➕ New task or 📋 My tasks."
     ),
 
+    # ---------- Ovozli va boshqa xabarlar ----------
+    "voice_note": "🎤 You can send a voice message instead of typing. <i>A Google service turns it into text.</i>",
+    "voice_heard": "🎤 I heard: <i>{text}</i>",
+    "voice_unsupported": "🎤 I can't understand voice messages yet. Please type it instead.\nFor example: <code>Meeting tomorrow at 10:00</code>",
+    "voice_too_long": "🎤 The voice message is too long. Please keep it under {limit} seconds.",
+    "voice_failed": "🎤 I couldn't turn the voice into text right now. Try again a bit later or type it.",
+    "voice_empty": "🎤 I couldn't hear anything. Speak closer to the phone or type it.",
+    "only_text": "🤔 I understand text. Write what you need to do and when.\nFor example: <code>Meeting tomorrow at 10:00</code>",
+    "unknown_command": "🤔 There is no such command. All commands: /help",
+
     # ---------- Umumiy tugma va javoblar ----------
     "btn_cancel": "❌ Cancel",
     "btn_back": "⬅️ Back",
@@ -148,7 +158,7 @@ TEXTS = {
     ),
     "btn_tip_voice": "🗣 Read the task aloud",
     "btn_tip_sound": "🔊 Set an alarm melody",
-    "tip_declined": "👌 All right. If you need them later, 🗣 and 🔊 are in <b>⚙️ Settings</b>.",
+    "tip_declined": "👌 All right. If you need them later: <b>⚙️ Settings → 🔔 Reminders</b>.",
 
     # ---------- Ish kartasi va ro'yxatlar ----------
     "overdue_mark": "⚠️ <i>Overdue</i>",
@@ -178,6 +188,8 @@ TEXTS = {
     "well_done": "Well done! 👏",
     "task_deleted": "🗑 Deleted: <s>{title}</s>",
     "task_deleted_alert": "Deleted",
+    "btn_restore": "↩️ Undo",
+    "task_restored": "↩️ <b>Task restored!</b>",
     "acknowledged": "👌 <i>You've seen it. The task is still on your list.</i>",
     "acknowledged_alert": "OK, I won't repeat it 👌",
     "snoozed": "⏰ <i>I'll remind you again in {n} minutes.</i>",
@@ -223,6 +235,10 @@ TEXTS = {
     "row_evening": "🌙 Evening summary: <b>{value}</b>",
     "state": "Now: <b>{value}</b>",
     "btn_lang": "🌐 Language / Til / Язык",
+    "btn_alerts": "🔔 Reminders",
+    "btn_digests": "📊 Summaries",
+    "alerts_title": "🔔 <b>Reminders</b>",
+    "digests_title": "📊 <b>Summaries</b>",
     "btn_tz": "🌍 Time zone",
     "btn_nag_settings": "🔁 Strict mode",
     "btn_sound": "🔊 Alarm melody",
@@ -260,7 +276,7 @@ TEXTS = {
     "voice_enabled": (
         "✅ <b>Turned on: {voice}</b>\n\n"
         "I'll read the task name when the time comes: press ▶️ to listen.\n"
-        "To turn it off: <b>⚙️ Settings → 🗣 Read the task aloud</b>"
+        "To turn it off: <b>⚙️ Settings → 🔔 Reminders → 🗣</b>"
     ),
     "voice_sample_title": "Take your medicine",
     "voice_sample": "👆 Sample: this is how reminders will sound.",

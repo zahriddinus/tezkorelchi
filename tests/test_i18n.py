@@ -73,7 +73,8 @@ def test_every_key_exists_and_is_used():
     used = set(re.findall(r"""\bt(?:_in)?\(\s*(?:lang,\s*)?["'](\w+)["']""", code))
     assert used <= set(UZ), used - set(UZ)
     unused = {key for key in UZ if not re.search(rf"""["']{key}["']""", code)}
-    assert unused <= {"digest_about_morning", "digest_about_evening"}  # t(f"digest_about_{kind}")
+    by_kind = {f"{name}_{kind}" for name in ("digest_about", "row") for kind in ("morning", "evening")}
+    assert unused <= by_kind  # t(f"digest_about_{kind}")
 
 
 @pytest.mark.parametrize("lang", LOCALES)
