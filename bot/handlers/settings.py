@@ -12,10 +12,12 @@ from bot.db.models import User
 from bot.keyboards.callbacks import DigestCb, NagCb, SettingsCb, TzCb, VoiceCb
 from bot.keyboards.inline import (
     DIGEST_HOURS, DIGEST_OFF, NAG_COUNTS, NAG_INTERVALS, TIMEZONES, nag_kb, settings_kb, timezone_kb, timezone_label,
-    digest_settings_kb, voice_choice_kb, voice_kb,
+    digest_settings_kb, digest_time_kb, voice_choice_kb, voice_kb,
 )
-from bot.keyboards.reply import BTN_SETTINGS
+from bot.keyboards.reply import BTN_NEW, BTN_SETTINGS, BTN_TASKS, BTN_TODAY
+from bot.services.parser import parse_time
 from bot.services.tts import VOICES, speak_task
+from bot.states import Settings
 from bot.utils.telegram import safe_edit
 from bot.utils.timeutils import local_now
 
@@ -51,7 +53,7 @@ SOUND_HELP = (
 
 
 def _digest_label(user: User) -> str:
-    return "o'chirilgan" if user.digest_hour == DIGEST_OFF else f"{user.digest_hour:02d}:00"
+    return "o'chirilgan" if user.digest_hour == DIGEST_OFF else f"{user.digest_hour:02d}:{user.digest_minute:02d}"
 
 
 def digest_settings_text(user: User) -> str:
@@ -136,8 +138,11 @@ async def _send_voice_sample(message: Message, user: User) -> None:
 
 @router.callback_query(SettingsCb.filter())
 async def open_section(
-    call: CallbackQuery, callback_data: SettingsCb, session: AsyncSession, user: User
+    call: CallbackQuery, callback_data: SettingsCb, state: FSMContext, session: AsyncSession, user: User
 ) -> None:
+    if await state.get_state() == Settings.digest_time:  # vaqt yozmasdan boshqa tugmani bosdi
+        await state.clear()
+
     match callback_data.section:
         case "tz":
             await safe_edit(call.message, tz_text(user), timezone_kb(user.timezone))
@@ -145,6 +150,13 @@ async def open_section(
             await safe_edit(call.message, nag_text(user), nag_kb(user))
         case "digest":
             await safe_edit(call.message, digest_settings_text(user), digest_settings_kb(user))
+        case "digest_time":
+            await state.set_state(Settings.digest_time)
+            await safe_edit(
+                call.message,
+                "⌨️ <b>Xulosa soat nechida kelsin?</b>\n\nYozing, masalan: <code>07:45</code>",
+                digest_time_kb(),
+            )
         case "voice":
             await safe_edit(call.message, voice_text(user), voice_kb(user))
         case "sound":
@@ -231,10 +243,30 @@ async def set_voice(call: CallbackQuery, callback_data: VoiceCb, session: AsyncS
 
 
 @router.callback_query(DigestCb.filter())
-async def set_digest(call: CallbackQuery, callback_data: DigestCb, session: AsyncSession, user: User) -> None:
+async def set_digest(
+    call: CallbackQuery, callback_data: DigestCb, session: AsyncSession, user: User
+) -> None:
     if callback_data.hour not in (*DIGEST_HOURS, DIGEST_OFF):
         await call.answer("Noma'lum soat", show_alert=True)
         return
-    await repo.set_digest_hour(session, user, callback_data.hour)
+    await repo.set_digest_time(session, user, callback_data.hour)
     await safe_edit(call.message, digest_settings_text(user), digest_settings_kb(user))
     await call.answer("✅ Saqlandi")
+
+
+@router.message(
+    Settings.digest_time, F.text, ~F.text.startswith("/"), ~F.text.in_({BTN_NEW, BTN_TASKS, BTN_TODAY})
+)
+async def typed_digest_time(message: Message, state: FSMContext, session: AsyncSession, user: User) -> None:
+    parsed = parse_time(message.text)
+    if parsed is None:
+        await message.answer(
+            "🤔 Vaqtni tushunmadim. Masalan: <code>07:45</code> yoki <code>6:30</code>",
+            reply_markup=digest_time_kb(),
+        )
+        return
+    await state.clear()
+    await repo.set_digest_time(session, user, *parsed)
+    await message.answer(
+        "✅ <b>Saqlandi!</b>\n\n" + digest_settings_text(user), reply_markup=digest_settings_kb(user)
+    )

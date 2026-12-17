@@ -56,11 +56,12 @@ async def update_nag_settings(
     await session.commit()
 
 
-async def set_digest_hour(session: AsyncSession, user: User, hour: int) -> None:
-    user.digest_hour = hour
+async def set_digest_time(session: AsyncSession, user: User, hour: int, minute: int = 0) -> None:
+    user.digest_hour, user.digest_minute = hour, minute
     now = local_now(user.timezone)
-    if now.hour >= hour:  # tanlangan soat bugun o'tib bo'lgan: ertadan boshlanadi
-        user.digest_date = now.date().isoformat()
+    # Vaqt bugun hali kelmagan bo'lsa shu bugun, o'tib bo'lgan bo'lsa ertadan yuboriladi
+    passed = (now.hour, now.minute) >= (hour, minute)
+    user.digest_date = now.date().isoformat() if passed else ""
     await session.commit()
 
 
@@ -73,10 +74,18 @@ async def get_timezones(session: AsyncSession) -> list[str]:
     return list((await session.execute(select(User.timezone).distinct())).scalars())
 
 
-async def get_digest_users(session: AsyncSession, tz: str, hour: int, today: str) -> list[User]:
-    """Shu zonada, shu soatda xulosa kutayotgan va bugun hali olmaganlar."""
+async def get_digest_users(session: AsyncSession, tz: str, local: datetime, window: int) -> list[User]:
+    """Xulosa vaqti oxirgi `window` daqiqa ichida kelgan va bugun hali olmaganlar."""
+    now = local.hour * 60 + local.minute
+    chosen = User.digest_hour * 60 + User.digest_minute
     result = await session.execute(
-        select(User).where(User.timezone == tz, User.digest_hour == hour, User.digest_date != today)
+        select(User).where(
+            User.timezone == tz,
+            User.digest_hour >= 0,
+            chosen > now - window,
+            chosen <= now,
+            User.digest_date != local.date().isoformat(),
+        )
     )
     return list(result.scalars())
 

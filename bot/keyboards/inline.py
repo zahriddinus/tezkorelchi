@@ -254,12 +254,22 @@ DIGEST_OFF = -1
 def digest_settings_kb(user: User) -> InlineKeyboardMarkup:
     def option(hour: int, label: str) -> Btn:
         return Btn(
-            text=("✅ " if hour == user.digest_hour else "") + label,
+            text=("✅ " if hour == user.digest_hour and not user.digest_minute else "") + label,
             callback_data=DigestCb(hour=hour).pack(),
         )
 
     hours = [option(h, f"{h:02d}:00") for h in DIGEST_HOURS]
-    return _kb([*_chunks(hours, 3), [option(DIGEST_OFF, "🔕 O'chirilgan")], SETTINGS_BACK])
+    is_custom = user.digest_hour != DIGEST_OFF and (user.digest_minute or user.digest_hour not in DIGEST_HOURS)
+    custom = Btn(
+        text=f"✅ ⌨️ {user.digest_hour:02d}:{user.digest_minute:02d}" if is_custom else "⌨️ O'zim kiritaman",
+        callback_data=SettingsCb(section="digest_time").pack(),
+    )
+    rows = _chunks([*hours, custom], 3)
+    return _kb([*rows, [option(DIGEST_OFF, "🔕 O'chirilgan")], SETTINGS_BACK])
+
+
+def digest_time_kb() -> InlineKeyboardMarkup:
+    return _kb([[Btn(text="⬅️ Orqaga", callback_data=SettingsCb(section="digest").pack())]])
 
 
 def digest_kb() -> InlineKeyboardMarkup:
