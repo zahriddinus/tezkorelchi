@@ -7,7 +7,7 @@ from aiogram.types import InlineKeyboardMarkup
 from bot.db.models import Task, User
 from bot.keyboards.callbacks import (
     CANCEL, NAG_TOGGLE, NOOP, OFFSETS_SAVE, TIME_BACK, TIME_MANUAL,
-    CalCb, DateCb, DoneCb, EditCb, NagCb, OffsetCb, PageCb, RepeatCb, SettingsCb, TaskCb, TimeCb, TzCb,
+    CalCb, DateCb, DigestCb, DoneCb, EditCb, NagCb, OffsetCb, PageCb, RepeatCb, SettingsCb, TaskCb, TimeCb, TzCb,
     VoiceCb,
 )
 from bot.services.tts import VOICES
@@ -243,7 +243,31 @@ def settings_kb() -> InlineKeyboardMarkup:
         [Btn(text="🔁 Qat'iy rejim", callback_data=SettingsCb(section="nag").pack())],
         [Btn(text="🔊 Budilnik ovozi", callback_data=SettingsCb(section="sound").pack())],
         [Btn(text="🗣 Ish nomini o'qib berish", callback_data=SettingsCb(section="voice").pack())],
+        [Btn(text="☀️ Ertalabki xulosa", callback_data=SettingsCb(section="digest").pack())],
     ])
+
+
+DIGEST_HOURS = [6, 7, 8, 9, 10]
+DIGEST_OFF = -1
+
+
+def digest_settings_kb(user: User) -> InlineKeyboardMarkup:
+    def option(hour: int, label: str) -> Btn:
+        return Btn(
+            text=("✅ " if hour == user.digest_hour else "") + label,
+            callback_data=DigestCb(hour=hour).pack(),
+        )
+
+    hours = [option(h, f"{h:02d}:00") for h in DIGEST_HOURS]
+    return _kb([*_chunks(hours, 3), [option(DIGEST_OFF, "🔕 O'chirilgan")], SETTINGS_BACK])
+
+
+def digest_kb() -> InlineKeyboardMarkup:
+    """Ertalabki xulosa xabari ostidagi tugmalar."""
+    return _kb([[
+        Btn(text="📋 Ishlarim", callback_data=PageCb(page=0).pack()),
+        Btn(text="⏰ Vaqtini o'zgartirish", callback_data=SettingsCb(section="digest").pack()),
+    ]])
 
 
 def voice_kb(user: User) -> InlineKeyboardMarkup:

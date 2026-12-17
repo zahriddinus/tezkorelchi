@@ -9,10 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.db import repo
 from bot.db.models import User
-from bot.keyboards.callbacks import NagCb, SettingsCb, TzCb, VoiceCb
+from bot.keyboards.callbacks import DigestCb, NagCb, SettingsCb, TzCb, VoiceCb
 from bot.keyboards.inline import (
-    NAG_COUNTS, NAG_INTERVALS, TIMEZONES, nag_kb, settings_kb, timezone_kb, timezone_label,
-    voice_choice_kb, voice_kb,
+    DIGEST_HOURS, DIGEST_OFF, NAG_COUNTS, NAG_INTERVALS, TIMEZONES, nag_kb, settings_kb, timezone_kb, timezone_label,
+    digest_settings_kb, voice_choice_kb, voice_kb,
 )
 from bot.keyboards.reply import BTN_SETTINGS
 from bot.services.tts import VOICES, speak_task
@@ -50,6 +50,18 @@ SOUND_HELP = (
 )
 
 
+def _digest_label(user: User) -> str:
+    return "o'chirilgan" if user.digest_hour == DIGEST_OFF else f"{user.digest_hour:02d}:00"
+
+
+def digest_settings_text(user: User) -> str:
+    return (
+        "☀️ <b>Ertalabki xulosa</b>\n\n"
+        "Har kuni bugungi ishlaringiz ro'yxatini yuboraman. Bugunga ish bo'lmasa, bezovta qilmayman.\n\n"
+        f"Holati: <b>{_digest_label(user)}</b>\n\nSoat nechida yuboray?"
+    )
+
+
 def _voice_label(user: User) -> str:
     return VOICES[user.voice][1] if user.voice in VOICES else "o'chirilgan"
 
@@ -74,7 +86,8 @@ def settings_text(user: User) -> str:
         f"🌍 Vaqt zonasi: <b>{timezone_label(user.timezone)}</b>\n"
         f"🕑 Hozirgi vaqtingiz: <b>{local_now(user.timezone):%H:%M}</b>\n"
         f"🔁 Qat'iy rejim: <b>{nag}</b>\n"
-        f"🗣 Ish nomini o'qib berish: <b>{_voice_label(user)}</b>"
+        f"🗣 Ish nomini o'qib berish: <b>{_voice_label(user)}</b>\n"
+        f"☀️ Ertalabki xulosa: <b>{_digest_label(user)}</b>"
     )
 
 
@@ -130,6 +143,8 @@ async def open_section(
             await safe_edit(call.message, tz_text(user), timezone_kb(user.timezone))
         case "nag":
             await safe_edit(call.message, nag_text(user), nag_kb(user))
+        case "digest":
+            await safe_edit(call.message, digest_settings_text(user), digest_settings_kb(user))
         case "voice":
             await safe_edit(call.message, voice_text(user), voice_kb(user))
         case "sound":
@@ -213,3 +228,13 @@ async def set_voice(call: CallbackQuery, callback_data: VoiceCb, session: AsyncS
     await call.answer("✅ Saqlandi")
 
     await _send_voice_sample(call.message, user)
+
+
+@router.callback_query(DigestCb.filter())
+async def set_digest(call: CallbackQuery, callback_data: DigestCb, session: AsyncSession, user: User) -> None:
+    if callback_data.hour not in (*DIGEST_HOURS, DIGEST_OFF):
+        await call.answer("Noma'lum soat", show_alert=True)
+        return
+    await repo.set_digest_hour(session, user, callback_data.hour)
+    await safe_edit(call.message, digest_settings_text(user), digest_settings_kb(user))
+    await call.answer("✅ Saqlandi")

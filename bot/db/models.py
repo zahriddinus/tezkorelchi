@@ -29,6 +29,9 @@ class User(Base):
     nag_count: Mapped[int] = mapped_column(Integer, default=5)
     # Ish nomini o'qib beradigan ovoz (services/tts.py dagi kalit), bo'sh = o'chirilgan
     voice: Mapped[str] = mapped_column(String(16), default="")
+    # Ertalabki xulosa soati (foydalanuvchi vaqtida), -1 = o'chirilgan
+    digest_hour: Mapped[int] = mapped_column(Integer, default=8)
+    digest_date: Mapped[str] = mapped_column(String(10), default="")  # oxirgi xulosa kuni: 2026-12-17
     # Budilnik ovozi haqidagi taklif yana necha marta ko'rsatiladi
     sound_tips_left: Mapped[int] = mapped_column(Integer, default=3)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

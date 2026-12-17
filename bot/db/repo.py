@@ -10,7 +10,7 @@ from sqlalchemy.orm import noload
 
 from bot.db.models import Reminder, Task, TaskStatus, User
 from bot.utils.recurrence import next_due_utc
-from bot.utils.timeutils import utcnow
+from bot.utils.timeutils import local_now, utcnow
 
 
 # ---------- Foydalanuvchilar ----------
@@ -18,7 +18,10 @@ from bot.utils.timeutils import utcnow
 async def get_or_create_user(session: AsyncSession, tg_user: TgUser, default_tz: str) -> User:
     user = await session.get(User, tg_user.id)
     if user is None:
-        user = User(id=tg_user.id, full_name=tg_user.full_name, timezone=default_tz)
+        user = User(
+            id=tg_user.id, full_name=tg_user.full_name, timezone=default_tz,
+            digest_date=local_now(default_tz).date().isoformat(),  # birinchi xulosa ertadan boshlab
+        )
         session.add(user)
         try:
             await session.commit()
@@ -51,6 +54,31 @@ async def update_nag_settings(
     if count is not None:
         user.nag_count = count
     await session.commit()
+
+
+async def set_digest_hour(session: AsyncSession, user: User, hour: int) -> None:
+    user.digest_hour = hour
+    now = local_now(user.timezone)
+    if now.hour >= hour:  # tanlangan soat bugun o'tib bo'lgan: ertadan boshlanadi
+        user.digest_date = now.date().isoformat()
+    await session.commit()
+
+
+async def set_digest_date(session: AsyncSession, user: User, day: str) -> None:
+    user.digest_date = day
+    await session.commit()
+
+
+async def get_timezones(session: AsyncSession) -> list[str]:
+    return list((await session.execute(select(User.timezone).distinct())).scalars())
+
+
+async def get_digest_users(session: AsyncSession, tz: str, hour: int, today: str) -> list[User]:
+    """Shu zonada, shu soatda xulosa kutayotgan va bugun hali olmaganlar."""
+    result = await session.execute(
+        select(User).where(User.timezone == tz, User.digest_hour == hour, User.digest_date != today)
+    )
+    return list(result.scalars())
 
 
 async def set_voice(session: AsyncSession, user: User, voice: str) -> None:
@@ -227,6 +255,15 @@ async def drop_snoozed(session: AsyncSession, task: Task) -> None:
     )
     await session.commit()
     await session.refresh(task, ["reminders"])
+
+
+async def count_overdue(session: AsyncSession, user_id: int, before: datetime) -> int:
+    result = await session.execute(
+        select(func.count(Task.id)).where(
+            Task.user_id == user_id, Task.status == TaskStatus.ACTIVE, Task.due_at < before
+        )
+    )
+    return result.scalar_one()
 
 
 async def mark_done(session: AsyncSession, task: Task) -> None:

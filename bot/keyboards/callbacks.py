@@ -57,12 +57,16 @@ class PageCb(CallbackData, prefix="page"):
 
 
 class SettingsCb(CallbackData, prefix="set"):
-    section: str  # main | tz | nag | sound | nosound | voice | voice_on (taklifdan)
+    section: str  # main | tz | nag | sound | nosound | digest | voice | voice_on (taklifdan)
 
 
 class NagCb(CallbackData, prefix="nag"):
     field: str  # enabled | interval | count
     value: int
+
+
+class DigestCb(CallbackData, prefix="digest"):
+    hour: int  # -1 = o'chirish
 
 
 class VoiceCb(CallbackData, prefix="voice"):

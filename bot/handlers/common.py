@@ -27,11 +27,13 @@ HELP_TEXT = (
     "15 daqiqa oldin va aynan vaqtida eslataman.\n\n"
     "🔁 Vaqti kelganda javob bermasangiz, yana bir necha marta eslataman. "
     "Buni ⚙️ Sozlamalarda o'zgartirsa yoki o'chirsa bo'ladi.\n\n"
+    "☀️ Har kuni ertalab 08:00 da bugungi ishlaringiz ro'yxatini yuboraman "
+    "(vaqtini Sozlamalarda o'zgartirasiz).\n\n"
     "<b>Buyruqlar:</b>\n"
     "/new — yangi ish\n"
     "/tasks — ishlarim\n"
     "/today — bugungi ishlar\n"
-    "/settings — vaqt zonasi, qat'iy rejim, budilnik ovozi\n"
+    "/settings — vaqt zonasi, ovozlar, takrorlash, ertalabki xulosa\n"
     "/cancel — bekor qilish"
 )
 
