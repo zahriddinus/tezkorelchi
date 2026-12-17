@@ -49,7 +49,12 @@ def speech_text(title: str) -> str | None:
     if not any(ch.isalnum() for ch in title):
         return None
 
-    phrase = f"{title} vaqti keldi."
+    # "Majlis", "Dori ichish", "Direktor bilan uchrashuv" + "vaqti keldi" tabiiy eshitiladi,
+    # "Uchrashuv bor Direktor bilan" kabi gaplarda esa "vaqti keldi" oldinga chiqadi
+    if " " not in title or title.lower().endswith(("sh", "uv")):
+        phrase = f"{title} vaqti keldi."
+    else:
+        phrase = f"Vaqti keldi! {title}."
     return f"{phrase} {phrase}"
 
 
