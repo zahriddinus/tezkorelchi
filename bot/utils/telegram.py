@@ -1,14 +1,27 @@
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import InlineKeyboardMarkup, Message
+from aiogram.types import InaccessibleMessage, InlineKeyboardMarkup, Message
+
+AnyMessage = Message | InaccessibleMessage
 
 
-async def safe_edit(message: Message, text: str, reply_markup: InlineKeyboardMarkup | None = None) -> None:
-    """Xabar matnini (ovozli xabarda izohini) o'zgartiradi, 'message is not modified' xatosini o'tkazib yuboradi."""
+async def safe_edit(message: AnyMessage, text: str, reply_markup: InlineKeyboardMarkup | None = None) -> None:
+    """Xabar matnini (ovozli xabarda izohini) o'zgartiradi.
+
+    Juda eski xabarni Telegram o'zgartirishga bermaydi (InaccessibleMessage): unda yangi xabar yuboriladi.
+    """
+    if isinstance(message, InaccessibleMessage):
+        await message.answer(text, reply_markup=reply_markup)
+        return
     try:
-        if getattr(message, "voice", None):
+        if message.voice:
             await message.edit_caption(caption=text, reply_markup=reply_markup)
         else:
             await message.edit_text(text, reply_markup=reply_markup)
     except TelegramBadRequest as e:
         if "message is not modified" not in str(e):
             raise
+
+
+def message_html(message: AnyMessage, default: str) -> str:
+    """Xabarning hozirgi matni. Eski xabarda matn kelmaydi, unda default qaytadi."""
+    return default if isinstance(message, InaccessibleMessage) else message.html_text

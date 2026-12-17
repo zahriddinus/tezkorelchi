@@ -4,7 +4,7 @@ Qoida: bazada hamma vaqt UTC da (tzinfo'siz) saqlanadi,
 foydalanuvchiga esa uning vaqt zonasida ko'rsatiladi.
 """
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 from zoneinfo import ZoneInfo
 
 MONTHS = [
@@ -16,7 +16,7 @@ WEEKDAYS_SHORT = ["Du", "Se", "Ch", "Pa", "Ju", "Sh", "Ya"]
 
 def utcnow() -> datetime:
     """Hozirgi vaqt, UTC, tzinfo'siz (bazaga yozish uchun)."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def local_now(tz: str) -> datetime:
@@ -25,12 +25,12 @@ def local_now(tz: str) -> datetime:
 
 def to_utc(local_dt: datetime) -> datetime:
     """Foydalanuvchi vaqtini (aware) -> bazadagi UTC (naive)."""
-    return local_dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return local_dt.astimezone(UTC).replace(tzinfo=None)
 
 
 def to_local(utc_dt: datetime, tz: str) -> datetime:
     """Bazadagi UTC (naive) -> foydalanuvchi vaqti (aware)."""
-    return utc_dt.replace(tzinfo=timezone.utc).astimezone(ZoneInfo(tz))
+    return utc_dt.replace(tzinfo=UTC).astimezone(ZoneInfo(tz))
 
 
 def fmt_date(d: date, today: date) -> str:

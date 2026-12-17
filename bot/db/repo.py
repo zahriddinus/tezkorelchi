@@ -4,7 +4,9 @@ from datetime import datetime, timedelta
 
 from aiogram.types import User as TgUser
 from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import noload
 
 from bot.db.models import Reminder, Task, TaskStatus, User
 from bot.utils.recurrence import next_due_utc
@@ -18,7 +20,11 @@ async def get_or_create_user(session: AsyncSession, tg_user: TgUser, default_tz:
     if user is None:
         user = User(id=tg_user.id, full_name=tg_user.full_name, timezone=default_tz)
         session.add(user)
-        await session.commit()
+        try:
+            await session.commit()
+        except IntegrityError:  # yangi odam tugmani ikki marta tez bosgan: boshqa so'rov yaratib ulgurgan
+            await session.rollback()
+            user = await session.get_one(User, tg_user.id)
     elif user.full_name != tg_user.full_name:
         user.full_name = tg_user.full_name
         await session.commit()
@@ -143,6 +149,7 @@ async def list_active_tasks(
 ) -> list[Task]:
     result = await session.execute(
         select(Task)
+        .options(noload(Task.reminders))  # ro'yxatda eslatmalar ko'rsatilmaydi
         .where(Task.user_id == user_id, Task.status == TaskStatus.ACTIVE)
         .order_by(Task.due_at)
         .limit(limit)
@@ -156,6 +163,7 @@ async def list_active_tasks_between(
 ) -> list[Task]:
     result = await session.execute(
         select(Task)
+        .options(noload(Task.reminders))
         .where(
             Task.user_id == user_id,
             Task.status == TaskStatus.ACTIVE,

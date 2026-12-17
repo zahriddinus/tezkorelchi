@@ -8,6 +8,7 @@ import asyncio
 import logging
 import re
 import time
+from collections import OrderedDict
 
 import edge_tts
 from edge_tts.exceptions import NoAudioReceived
@@ -20,16 +21,18 @@ VOICES = {  # kalit -> (Microsoft nomi, tugmadagi nomi)
 }
 TIMEOUT = 10  # soniya
 PAUSE_AFTER_ERROR = 300  # xizmat ishlamasa, boshqa eslatmalarni ushlab turmaslik uchun
-
+CACHE_SIZE = 50  # har biri ~30-50 KB
 
 # O'zbekcha ovozlar kirillchani o'qiy olmaydi, shuning uchun lotinchaga o'giramiz
 CYRILLIC = dict(zip(
     "абвгдёжзийклмнопрстуфхцчшъыьэюяўқғҳщ",
     ["a", "b", "v", "g", "d", "yo", "j", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s", "t",
      "u", "f", "x", "s", "ch", "sh", "ʼ", "i", "", "e", "yu", "ya", "oʻ", "q", "gʻ", "h", "sh"],
+    strict=True,
 ))
 
 _paused_until = 0.0
+_cache: OrderedDict[tuple[str, str], bytes] = OrderedDict()  # takroriy eslatmalar darrov ketishi uchun
 
 
 def _to_latin(text: str) -> str:
@@ -69,15 +72,25 @@ async def _synthesize(text: str, voice: str) -> bytes:
 async def speak_task(title: str, voice: str) -> bytes | None:
     """Ish nomini ikki marta o'qigan mp3. Ovoz o'chirilgan yoki xizmat ishlamasa None."""
     global _paused_until
-    if voice not in VOICES or time.monotonic() < _paused_until:
+    if voice not in VOICES:
         return None
     text = speech_text(title)
     if text is None:
         return None
 
+    key = (text, voice)
+    if key in _cache:
+        _cache.move_to_end(key)
+        return _cache[key]
+    if time.monotonic() < _paused_until:
+        return None
+
     try:
         audio = await asyncio.wait_for(_synthesize(text, VOICES[voice][0]), TIMEOUT)
-        return audio or None
+        _cache[key] = audio
+        if len(_cache) > CACHE_SIZE:
+            _cache.popitem(last=False)
+        return audio
     except NoAudioReceived:  # shu matnni o'qiy olmadi, xizmatning o'zi ishlayapti
         logger.info("Ovoz bu ish nomini o'qiy olmadi")
         return None

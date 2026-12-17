@@ -31,6 +31,8 @@ SOUNDS = [  # (fayl, nomi). Mualliflik huquqi tugagan klassik ohanglar
     ("big_ben.mp3", "Big Ben soati"),
 ]
 
+_sound_ids: dict[str, str] = {}  # fayl -> Telegram file_id: har safar qayta yuklamaslik uchun
+
 SOUND_HELP = (
     "🔊 <b>Budilnik ovozi</b>\n\n"
     "👆 Yuqoridagi 5 ta ovozni eshitib ko'ring va bittasini tanlang. "
@@ -133,12 +135,14 @@ async def open_section(
         case "sound":
             await call.answer("Ovozlar yuborilyapti…")
             for number, (file, name) in enumerate(SOUNDS, start=1):
-                await call.message.answer_audio(
-                    FSInputFile(ASSETS / file, filename=f"{name}.mp3"),
+                sent = await call.message.answer_audio(
+                    _sound_ids.get(file) or FSInputFile(ASSETS / file, filename=f"{name}.mp3"),
                     title=name,
                     performer=f"{number}-ovoz",
                     disable_notification=True,
                 )
+                if sent.audio:
+                    _sound_ids[file] = sent.audio.file_id
             await call.message.answer(SOUND_HELP)
             await repo.set_sound_tips_left(session, user, 0)
             return  # tugmaga javob yuqorida berilgan

@@ -1,5 +1,5 @@
 import calendar
-from datetime import date, timezone
+from datetime import date, UTC
 
 from aiogram.types import InlineKeyboardButton as Btn
 from aiogram.types import InlineKeyboardMarkup
@@ -144,7 +144,7 @@ def repeat_kb(current: str, day: date) -> InlineKeyboardMarkup:
 # ---------- Ishlar ----------
 
 def due_stamp(task: Task) -> int:
-    return int(task.due_at.replace(tzinfo=timezone.utc).timestamp())
+    return int(task.due_at.replace(tzinfo=UTC).timestamp())
 
 
 def _done_btn(task: Task, due: int | None = None) -> Btn:

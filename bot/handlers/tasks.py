@@ -16,7 +16,7 @@ from bot.keyboards.callbacks import DoneCb, PageCb, TaskCb
 from bot.keyboards.inline import SNOOZE_MINUTES, due_stamp, task_card_kb, tasks_list_kb
 from bot.keyboards.reply import BTN_TASKS, BTN_TODAY
 from bot.utils.formatting import task_card_text
-from bot.utils.telegram import safe_edit
+from bot.utils.telegram import message_html, safe_edit
 from bot.utils.timeutils import fmt_dt, local_now, to_local, to_utc, utcnow
 
 router = Router(name="tasks")
@@ -148,7 +148,7 @@ async def task_action(call: CallbackQuery, callback_data: TaskCb, session: Async
             await repo.stop_repeats(session, task)
             await safe_edit(
                 call.message,
-                f"{call.message.html_text}\n\n👌 <i>Ko'rdingiz. Ish ro'yxatda qoldi.</i>",
+                f"{message_html(call.message, f'📌 <b>{title}</b>')}\n\n👌 <i>Ko'rdingiz. Ish ro'yxatda qoldi.</i>",
             )
             await call.answer("Yaxshi, boshqa takrorlamayman 👌")
 
@@ -159,7 +159,7 @@ async def task_action(call: CallbackQuery, callback_data: TaskCb, session: Async
             await repo.snooze(session, task, SNOOZE_MINUTES)
             await safe_edit(
                 call.message,
-                f"{call.message.html_text}\n\n⏰ <i>{SNOOZE_MINUTES} daqiqadan keyin yana eslataman.</i>",
+                f"{message_html(call.message, f'📌 <b>{title}</b>')}\n\n⏰ <i>{SNOOZE_MINUTES} daqiqadan keyin yana eslataman.</i>",
             )
             await call.answer("Mayli 👌")
 

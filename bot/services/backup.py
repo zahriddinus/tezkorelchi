@@ -66,4 +66,4 @@ async def backup_loop(bot: Bot, db_path: str, admin_id: int) -> None:
             logger.info("Zaxira nusxa adminga yuborildi")
         except Exception:
             logger.exception("Zaxira nusxani yuborib bo'lmadi")
-            await asyncio.sleep(60)  # bir xil soniyada qayta urinmaslik uchun
+        await asyncio.sleep(60)  # soat biroz oldin uyg'otsa ham, bir kunda ikki marta yuborilmasin

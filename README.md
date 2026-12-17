@@ -4,7 +4,7 @@ Foydalanuvchi qiladigan ishining nomini va vaqtini yozadi. Bot esa o'sha vaqtdan
 belgilangan oraliqlarda (1 kun, 3 soat, 2 soat, 1 soat, 30, 15, 10 daqiqa oldin yoki aynan vaqtida) eslatadi.
 Foydalanuvchi o'zgartirmasa, standart tanlov: **2 soat, 1 soat, 15 daqiqa oldin va aynan vaqtida**.
 
-**Stack:** Python 3.11+ · aiogram 3 · SQLAlchemy 2 (async) · SQLite / PostgreSQL
+**Stack:** Python 3.12 · aiogram 3 · SQLAlchemy 2 (async) · SQLite
 
 ## Ishga tushirish
 
@@ -35,11 +35,13 @@ bot/
 │   ├── base.py          # engine va session
 │   └── repo.py          # barcha so'rovlar
 ├── handlers/
+│   ├── admin.py         # /stats, /backup (faqat admin)
 │   ├── common.py        # /start, /help, bekor qilish
 │   ├── new_task.py      # yangi ish: nom -> sana -> soat -> eslatmalar
 │   ├── tasks.py         # ro'yxat, bugun, bajarildi / o'chirish / keyinroq
 │   ├── edit_task.py     # ishni tahrirlash
-│   └── settings.py      # vaqt zonasi, qat'iy rejim, budilnik ovozi
+│   ├── settings.py      # vaqt zonasi, qat'iy rejim, budilnik ovozi, o'qib berish
+│   └── fallback.py      # eskirgan tugmalar
 ├── assets/*.mp3         # bildirishnoma uchun 5 ta ovoz (5 soniya / 300 KB gacha)
 ├── keyboards/
 │   ├── reply.py         # pastki menyu
@@ -47,16 +49,19 @@ bot/
 │   └── callbacks.py     # callback ma'lumotlari
 ├── middlewares/db.py    # har bir handlerga session va user beradi
 ├── services/
+│   ├── backup.py        # kunlik zaxira
+│   ├── heartbeat.py     # healthchecks.io signali
+│   ├── profile.py       # bot tavsifi va buyruqlar menyusi
 │   ├── parser.py        # "Doktor ertaga 14:30" kabi matnni tushunish
 │   ├── tts.py           # ish nomini ovozga aylantirish
 │   └── scheduler.py     # vaqti kelgan eslatmalarni yuborish
-└── utils/               # vaqt, matn formatlash, telegram yordamchilar
+└── utils/               # vaqt, takrorlanish qoidalari, matnlar, telegram yordamchilar
 ```
 
 ## Qanday ishlaydi
 
 - Hamma vaqt bazada **UTC** da saqlanadi va foydalanuvchiga uning vaqt zonasida ko'rsatiladi.
-- Har bir eslatma `reminders` jadvalida alohida qator bo'ladi. `scheduler` har 30 soniyada
+- Har bir eslatma `reminders` jadvalida alohida qator bo'ladi. `scheduler` har 10 soniyada
   vaqti kelgan eslatmalarni topib yuboradi. Bot qayta ishga tushsa ham eslatmalar yo'qolmaydi.
 - **Qat'iy rejim:** vaqti kelgan eslatmaga javob berilmasa, u takrorlanadi (standart: har 3 daqiqada,
   5 martagacha). Istalgan javob tugmasi takrorni to'xtatadi. Sozlamalarda hamma ishlar uchun,

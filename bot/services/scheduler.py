@@ -31,7 +31,8 @@ from bot.utils.timeutils import utcnow
 
 logger = logging.getLogger(__name__)
 
-CHECK_INTERVAL = 30  # soniya
+CHECK_INTERVAL = 10  # soniya
+TTS_PARALLEL = 5  # bir vaqtda nechta ovoz tayyorlanadi
 
 last_success = time.monotonic()  # oxirgi muvaffaqiyatli tekshiruv (heartbeat.py uchun)
 
@@ -68,6 +69,18 @@ async def _remove_old_buttons(bot: Bot, chat_id: int, message_id: int) -> None:
         logger.warning("Eski xabar tugmalarini olib bo'lmadi", exc_info=True)
 
 
+async def _prepare_voices(reminders: list[Reminder]) -> dict[int, bytes | None]:
+    """Ovozlarni oldindan va parallel tayyorlaydi: bir vaqtdagi eslatmalar bir-birini kutmaydi."""
+    limit = asyncio.Semaphore(TTS_PARALLEL)
+
+    async def prepare(reminder: Reminder) -> bytes | None:
+        async with limit:
+            return await speak_task(reminder.task.title, reminder.task.user.voice)
+
+    wanted = [r for r in reminders if not r.offset_minutes and r.task.user.voice]
+    return dict(zip([r.id for r in wanted], await asyncio.gather(*map(prepare, wanted)), strict=True))
+
+
 async def send_due_reminders(bot: Bot, sessionmaker: async_sessionmaker) -> None:
     async with sessionmaker() as session:
         now = utcnow()
@@ -76,6 +89,7 @@ async def send_due_reminders(bot: Bot, sessionmaker: async_sessionmaker) -> None
         # Bitta ishning bir nechta eslatmasi birdan to'planib qolsa (bot o'chiq turgan bo'lsa),
         # faqat eng oxirgisini yuboramiz
         latest = {r.task_id: r.id for r in reminders}  # remind_at bo'yicha tartiblangan
+        voices = await _prepare_voices([r for r in reminders if latest[r.task_id] == r.id])
 
         for reminder in reminders:
             task, user = reminder.task, reminder.task.user
@@ -88,11 +102,6 @@ async def send_due_reminders(bot: Bot, sessionmaker: async_sessionmaker) -> None
                 or (reminder.attempt > 0 and not (user.nag_enabled and task.nag))
                 or reminder.attempt > user.nag_count
             )
-            # Ovoz claim'dan OLDIN tayyorlanadi: bir necha soniya olishi mumkin
-            audio = None
-            if not skip and not reminder.offset_minutes:
-                audio = await speak_task(task.title, user.voice)
-
             repeat_at = None if skip else next_repeat_at(reminder, utcnow())
             claimed, repeat_id = await repo.claim_reminder(session, reminder, repeat_at)
             if skip or not claimed:
@@ -110,7 +119,7 @@ async def send_due_reminders(bot: Bot, sessionmaker: async_sessionmaker) -> None
                         # "Bajarildi" o'sha keyingi safarni yopib qo'ymasin
                         done_due=0 if reminder.offset_minutes is None and task.due_at > now else None,
                     ),
-                    audio,
+                    voices.get(reminder.id),
                 )
             except TelegramForbiddenError:
                 logger.info("Foydalanuvchi %s botni bloklagan", task.user_id)
