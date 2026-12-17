@@ -13,15 +13,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bot.db import repo
 from bot.db.models import User
 from bot.keyboards.callbacks import (
-    NAG_TOGGLE, OFFSETS_SAVE, TIME_BACK, TIME_MANUAL, CalCb, DateCb, OffsetCb, TimeCb,
+    NAG_TOGGLE, OFFSETS_SAVE, TIME_BACK, TIME_MANUAL, CalCb, DateCb, OffsetCb, RepeatCb,
+    TimeCb,
 )
 from bot.keyboards.inline import (
-    calendar_kb, cancel_kb, date_kb, manual_time_kb, offsets_kb, sound_tip_kb, task_card_kb,
-    time_kb,
+    calendar_kb, cancel_kb, date_kb, manual_time_kb, offsets_kb, repeat_kb, repeat_options,
+    sound_tip_kb, task_card_kb, time_kb,
 )
 from bot.keyboards.reply import BTN_NEW
 from bot.services.parser import parse_date, parse_quick, parse_time
 from bot.states import NewTask
+from bot.utils import recurrence
 from bot.utils.formatting import task_card_text
 from bot.utils.telegram import safe_edit
 from bot.utils.timeutils import fmt_date, fmt_dt, local_now, to_utc
@@ -69,13 +71,14 @@ async def ask_time(message: Message, state: FSMContext, user: User, edit: bool) 
 
     presets = [
         (h, m) for h, m in TIME_PRESETS
-        if day > now.date() or (h, m) > (now.hour, now.minute)
+        if data.get("repeat") or day > now.date() or (h, m) > (now.hour, now.minute)
     ]
 
     await state.set_state(NewTask.time)
     text = (
         f"📌 <b>{escape(data['title'])}</b>\n"
-        f"📅 {fmt_date(day, now.date())}\n\n"
+        + (f"🔄 {recurrence.label(data['repeat'])}\n\n" if data.get("repeat")
+           else f"📅 {fmt_date(day, now.date())}\n\n") +
         "🕑 <b>Soat nechida?</b>\n"
         "Tayyor vaqtlardan tanlang yoki o'zingiz yozing (masalan <code>14:30</code>)."
     )
@@ -88,12 +91,14 @@ async def ask_offsets(message: Message, state: FSMContext, user: User, edit: boo
     now = local_now(user.timezone)
 
     # O'tib ketgan eslatma vaqtlarini ko'rsatmaymiz
-    available = [m for m in OFFSET_OPTIONS if due - timedelta(minutes=m) > now]
+    # (takrorlanuvchi ishda ular keyingi safar ishlaydi, shuning uchun hammasi ko'rinadi)
+    repeat = data.get("repeat", "")
+    available = [m for m in OFFSET_OPTIONS if repeat or due - timedelta(minutes=m) > now]
 
     selected = data.get("offsets")
     if selected is None:
         selected = [m for m in DEFAULT_OFFSETS if m in available] or [0]
-        await state.update_data(offsets=selected)
+        await state.update_data(offsets=selected, offsets_auto=True)
 
     nag = data.get("nag", True)
     # Takrorlash faqat "aynan vaqtida" eslatmasiga tegishli
@@ -107,10 +112,11 @@ async def ask_offsets(message: Message, state: FSMContext, user: User, edit: boo
     await state.set_state(NewTask.offsets)
     text = (
         f"📌 <b>{escape(data['title'])}</b>\n"
-        f"🕑 {fmt_dt(due)}\n\n"
-        "🔔 <b>Qachon eslatay?</b>\nBir nechtasini tanlashingiz mumkin." + nag_hint
+        f"🕑 {fmt_dt(due)}\n"
+        + (f"🔄 {recurrence.label(repeat)}\n" if repeat else "") +
+        "\n🔔 <b>Qachon eslatay?</b>\nBir nechtasini tanlashingiz mumkin." + nag_hint
     )
-    await _show(message, text, offsets_kb(available, set(selected), nag if show_nag else None), edit)
+    await _show(message, text, offsets_kb(available, set(selected), nag if show_nag else None, repeat), edit)
 
 
 async def set_time(message: Message, state: FSMContext, user: User, hour: int, minute: int, edit: bool) -> bool:
@@ -119,7 +125,12 @@ async def set_time(message: Message, state: FSMContext, user: User, hour: int, m
     day = date.fromisoformat(data["date"])
     due = datetime(day.year, day.month, day.day, hour, minute, tzinfo=ZoneInfo(user.timezone))
 
-    if due <= local_now(user.timezone):
+    repeat = data.get("repeat", "")
+    if repeat:
+        repeat = recurrence.move_to(repeat, day)
+        due = recurrence.first_due(repeat, due, local_now(user.timezone))
+        await state.update_data(repeat=repeat)
+    elif due <= local_now(user.timezone):
         return False
 
     await state.update_data(due=due.isoformat())
@@ -250,7 +261,7 @@ async def toggle_offset(call: CallbackQuery, callback_data: OffsetCb, state: FSM
     data = await state.get_data()
     selected = set(data.get("offsets") or [])
     selected ^= {callback_data.minutes}  # bor bo'lsa olib tashlaydi, yo'q bo'lsa qo'shadi
-    await state.update_data(offsets=sorted(selected))
+    await state.update_data(offsets=sorted(selected), offsets_auto=False)
     await ask_offsets(call.message, state, user, edit=True)
     await call.answer()
 
@@ -263,11 +274,41 @@ async def toggle_nag(call: CallbackQuery, state: FSMContext, user: User) -> None
     await call.answer()
 
 
+@router.callback_query(NewTask.offsets, RepeatCb.filter())
+async def choose_repeat(call: CallbackQuery, callback_data: RepeatCb, state: FSMContext, user: User) -> None:
+    data = await state.get_data()
+    due = datetime.fromisoformat(data["due"]).astimezone(ZoneInfo(user.timezone))
+
+    if callback_data.value == "menu":
+        await safe_edit(
+            call.message,
+            f"📌 <b>{escape(data['title'])}</b>\n🕑 {fmt_dt(due)}\n\n🔄 <b>Qanday takrorlansin?</b>",
+            repeat_kb(data.get("repeat", ""), due.date()),
+        )
+        await call.answer()
+        return
+
+    options = repeat_options(due.date())
+    if callback_data.value in options:
+        repeat = options[callback_data.value]
+        if repeat:  # masalan, shanbada "ish kunlari" tanlansa, birinchisi dushanbada
+            due = recurrence.first_due(repeat, due, local_now(user.timezone))
+        await state.update_data(repeat=repeat, due=due.isoformat())
+        if data.get("offsets_auto"):  # foydalanuvchi o'zi tanlamagan: standart tanlov qayta hisoblanadi
+            await state.update_data(offsets=None)
+    await ask_offsets(call.message, state, user, edit=True)
+    await call.answer()
+
+
 @router.callback_query(NewTask.offsets, F.data == OFFSETS_SAVE)
 async def save_task(call: CallbackQuery, state: FSMContext, session: AsyncSession, user: User) -> None:
     data = await state.get_data()
     due = datetime.fromisoformat(data["due"])
     now = local_now(user.timezone)
+
+    repeat = data.get("repeat", "")
+    if repeat:
+        due = recurrence.first_due(repeat, due.astimezone(ZoneInfo(user.timezone)), now)
 
     if due <= now:
         await state.clear()
@@ -275,7 +316,7 @@ async def save_task(call: CallbackQuery, state: FSMContext, session: AsyncSessio
         await call.answer()
         return
 
-    offsets = [m for m in data.get("offsets") or [] if due - timedelta(minutes=m) > now]
+    offsets = [m for m in data.get("offsets") or [] if repeat or due - timedelta(minutes=m) > now]
     if not offsets:
         await call.answer("Kamida bitta eslatma vaqtini tanlang", show_alert=True)
         return
@@ -290,17 +331,18 @@ async def save_task(call: CallbackQuery, state: FSMContext, session: AsyncSessio
             await call.answer()
             return
         await repo.update_task(
-            session, task, title=data["title"], due_at=to_utc(due), offsets=offsets, nag=nag
+            session, task, title=data["title"], due_at=to_utc(due), offsets=offsets, nag=nag,
+            recurrence=repeat,
         )
         header = "✏️ <b>O'zgartirildi!</b>"
     else:  # yangi ish
-        task = await repo.create_task(session, user.id, data["title"], to_utc(due), offsets, nag)
+        task = await repo.create_task(session, user.id, data["title"], to_utc(due), offsets, nag, repeat)
         # Karta matni foydalanuvchi sozlamasiga qaraydi, yangi obyektda bu bog'lanish hali yuklanmagan
         task = await repo.get_task(session, user.id, task.id)
         header = "✅ <b>Saqlandi!</b>"
 
     await state.clear()
-    await safe_edit(call.message, f"{header}\n\n" + task_card_text(task, user.timezone), task_card_kb(task.id))
+    await safe_edit(call.message, f"{header}\n\n" + task_card_text(task, user.timezone), task_card_kb(task))
     await call.answer("Saqlandi ✅")
 
     if not edit_task_id and user.sound_tips_left > 0:
@@ -329,17 +371,31 @@ async def got_text(message: Message, state: FSMContext, user: User) -> None:
         return
 
     now = local_now(user.timezone)
-    parsed = parse_quick(text, now)
+    rest, repeat = recurrence.extract(text, now.date())
+    if repeat and not parse_quick(rest, now) and not any(ch.isalpha() for ch in rest):
+        await message.answer(  # "har kuni 21:00": ish nomi yozilmagan
+            "📝 Ish nomini ham yozing. Masalan: <code>Dori ichish har kuni 21:00</code>"
+        )
+        return
+    parsed = parse_quick(rest, now)
 
     if parsed:  # "Doktorga borish ertaga 14:30", ya'ni hamma narsa bir xabarda
         title, due = parsed
+        if repeat:
+            due = recurrence.first_due(repeat, due, now)
         if due <= now:
             await message.answer("⏳ Bu vaqt o'tib ketgan. Boshqa vaqt kiriting.")
             return
-        await state.update_data(title=title, due=due.isoformat(), offsets=None)
+        await state.update_data(title=title, due=due.isoformat(), offsets=None, repeat=repeat)
         await ask_offsets(message, state, user, edit=False)
         return
 
+    if repeat:  # "Dori ichish har kuni": faqat soat yetishmayapti
+        first = recurrence.first_day(repeat, now.date())
+        await state.update_data(title=rest, date=first.isoformat(), repeat=repeat)
+        await ask_time(message, state, user, edit=False)
+        return
+
     # Faqat nom yozilgan: sanani so'raymiz
-    await state.update_data(title=text)
+    await state.update_data(title=text, repeat="")
     await ask_date(message, state)

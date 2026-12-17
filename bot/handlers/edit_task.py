@@ -20,6 +20,7 @@ from bot.keyboards.callbacks import EditCb
 from bot.keyboards.inline import edit_menu_kb, edit_title_kb, task_card_kb
 from bot.states import EditTask
 from bot.utils.formatting import task_card_text
+from bot.utils.recurrence import next_due_utc
 from bot.utils.telegram import safe_edit
 from bot.utils.timeutils import to_local, utcnow
 
@@ -32,6 +33,8 @@ RENAME_RE = re.compile(r"^\s*@\w+bot\s+#(?P<id>\d+)\s*(?P<title>.*)$", re.IGNORE
 
 def _current_offsets(task: Task) -> list[int] | None:
     """Ishning hozirgi eslatma oraliqlari ("keyinroq eslat"lardan tashqari)."""
+    if task.recurrence:
+        return repo.task_offsets(task) or None
     offsets = sorted({r.offset_minutes for r in task.reminders if r.offset_minutes is not None})
     return offsets or None
 
@@ -70,20 +73,25 @@ async def edit_action(
 
         case "when":
             await state.update_data(
-                edit_task_id=task.id, title=task.title, offsets=_current_offsets(task), nag=task.nag
+                edit_task_id=task.id, title=task.title, offsets=_current_offsets(task), nag=task.nag,
+                repeat=task.recurrence,
             )
             await ask_date(call.message, state, edit=True)
 
         case "offsets":
-            if task.due_at <= utcnow():
+            due_at = task.due_at
+            if task.recurrence and due_at <= utcnow():
+                due_at = next_due_utc(task.recurrence, due_at, user.timezone, utcnow())
+            if due_at <= utcnow():
                 await call.answer("Ish vaqti o'tib ketgan. Avval sana va vaqtni o'zgartiring.", show_alert=True)
                 return
             await state.update_data(
                 edit_task_id=task.id,
                 title=task.title,
-                due=to_local(task.due_at, user.timezone).isoformat(),
+                due=to_local(due_at, user.timezone).isoformat(),
                 offsets=_current_offsets(task),
                 nag=task.nag,
+                repeat=task.recurrence,
             )
             await ask_offsets(call.message, state, user, edit=True)
 
@@ -112,7 +120,7 @@ async def rename_from_input(
     await repo.update_task(session, task, title=title)
     await message.answer(
         "✏️ <b>O'zgartirildi!</b>\n\n" + task_card_text(task, user.timezone),
-        reply_markup=task_card_kb(task.id),
+        reply_markup=task_card_kb(task),
     )
 
 
@@ -138,5 +146,5 @@ async def edit_title(message: Message, state: FSMContext, session: AsyncSession,
     await repo.update_task(session, task, title=title)
     await message.answer(
         "✏️ <b>O'zgartirildi!</b>\n\n" + task_card_text(task, user.timezone),
-        reply_markup=task_card_kb(task.id),
+        reply_markup=task_card_kb(task),
     )

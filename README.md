@@ -61,6 +61,8 @@ bot/
 - **Qat'iy rejim:** vaqti kelgan eslatmaga javob berilmasa, u takrorlanadi (standart: har 3 daqiqada,
   5 martagacha). Istalgan javob tugmasi takrorni to'xtatadi. Sozlamalarda hamma ishlar uchun,
   eslatma tanlash ekranida esa bitta ish uchun o'chiriladi.
+- **Takrorlanuvchi ishlar** (`utils/recurrence.py`): "har kuni", "har ish kuni", "har dushanba va juma", "har oy 5".
+  Ish bitta qator bo'lib turadi, `due_at` doim navbatdagi vaqt. "Bajarildi" bosilsa yoki javobsiz qolsa, keyingisiga o'tadi.
 - **Ish nomini o'qib berish** (standart holatda o'chiq): eslatma ovozli xabar bo'lib keladi (`services/tts.py`,
   `edge-tts`). Xizmat ishlamasa, eslatma oddiy matn bo'lib ketadi.
 - Telegram vaqtincha ishlamasa, eslatma navbatda qoladi va keyingi tekshiruvda qayta yuboriladi.
@@ -97,6 +99,6 @@ Lokal `.env` da token izohga olingan: bitta token bilan ikki joyda bot ishlay ol
 - [x] Ishni tahrirlash (nom / vaqt)
 - [x] Qat'iy rejim va budilnik ovozi
 - [x] Ovozli eslatma (TTS)
-- [ ] Takrorlanuvchi ishlar (har kuni, har hafta)
+- [x] Takrorlanuvchi ishlar (har kuni, har hafta, har oy)
 - [ ] Ertalabki xulosa ("Bugun 3 ta ishingiz bor")
 - [ ] FSM uchun Redis (`RedisStorage`), migratsiyalar uchun Alembic

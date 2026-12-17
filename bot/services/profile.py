@@ -2,7 +2,7 @@
 
 Har ishga tushganda o'rnatiladi, shuning uchun matnni shu yerda o'zgartirib
 push qilish kifoya: BotFather'ga kirish shart emas.
-(Bot rasmi Bot API orqali o'rnatilmaydi: uni BotFather'da /setuserpic bilan qo'yiladi.)
+(Bot rasmi bir marta setMyProfilePhoto orqali qo'yilgan, bu yerda o'zgartirilmaydi.)
 """
 
 import logging
@@ -39,6 +39,7 @@ SHORT_DESCRIPTION = (
 DESCRIPTION = (
     "⏰ Ishlaringizni unutmaslik uchun eslatma bot.\n\n"
     "✍️ Shunchaki yozing: «Doktorga borish ertaga 14:30»\n"
+    "🔄 Yoki: «Dori ichish har kuni 21:00»\n"
     "🔔 2 soat, 1 soat, 15 daqiqa oldin va aynan vaqtida eslataman\n"
     "✏️ Ishlarni tahrirlash, ro'yxat va bugungi rejalar\n"
     "🌍 Istalgan vaqt zonasi\n\n"

@@ -12,8 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.db import repo
 from bot.db.models import Task, TaskStatus, User
-from bot.keyboards.callbacks import PageCb, TaskCb
-from bot.keyboards.inline import SNOOZE_MINUTES, task_card_kb, tasks_list_kb
+from bot.keyboards.callbacks import DoneCb, PageCb, TaskCb
+from bot.keyboards.inline import SNOOZE_MINUTES, due_stamp, task_card_kb, tasks_list_kb
 from bot.keyboards.reply import BTN_TASKS, BTN_TODAY
 from bot.utils.formatting import task_card_text
 from bot.utils.telegram import safe_edit
@@ -29,7 +29,7 @@ EMPTY_TEXT = (
 
 
 def _task_line(index: int, task: Task, tz: str) -> str:
-    mark = "⚠️" if task.due_at <= utcnow() else "📌"
+    mark = "⚠️" if task.due_at <= utcnow() else "🔄" if task.recurrence else "📌"
     return f"{index}. {mark} {escape(task.title)}\n      🕑 {fmt_dt(to_local(task.due_at, tz))}"
 
 
@@ -88,6 +88,35 @@ async def show_today(message: Message, state: FSMContext, session: AsyncSession,
 
 # ---------- Ish ustidagi amallar ----------
 
+async def _finish_occurrence(
+    call: CallbackQuery, session: AsyncSession, user: User, task: Task, due: int
+) -> None:
+    """Takrorlanuvchi ish bajarildi: o'chmaydi, navbatdagi vaqtga o'tadi."""
+    if due == due_stamp(task):
+        await repo.advance_task(session, task)
+    else:  # eski xabar: ish allaqachon keyingi safarga o'tgan
+        await repo.drop_snoozed(session, task)
+    await safe_edit(
+        call.message,
+        f"✅ <b>Bajarildi!</b>\n\n📌 {escape(task.title)}\n"
+        f"🔄 Keyingisi: <b>{fmt_dt(to_local(task.due_at, user.timezone))}</b>",
+    )
+    await call.answer("Barakalla! 👏")
+
+
+@router.callback_query(DoneCb.filter())
+async def recurring_done(call: CallbackQuery, callback_data: DoneCb, session: AsyncSession, user: User) -> None:
+    task = await repo.get_task(session, user.id, callback_data.task_id)
+    if task is None:
+        await call.answer("Bu ish topilmadi (o'chirilgan bo'lishi mumkin).", show_alert=True)
+    elif task.recurrence:
+        await _finish_occurrence(call, session, user, task, callback_data.due)
+    else:  # shu orada bir martalik qilib tahrirlangan
+        await repo.mark_done(session, task)
+        await safe_edit(call.message, f"✅ <b>Bajarildi!</b>\n\n📌 <s>{escape(task.title)}</s>")
+        await call.answer("Barakalla! 👏")
+
+
 @router.callback_query(TaskCb.filter())
 async def task_action(call: CallbackQuery, callback_data: TaskCb, session: AsyncSession, user: User) -> None:
     task = await repo.get_task(session, user.id, callback_data.task_id)
@@ -99,8 +128,11 @@ async def task_action(call: CallbackQuery, callback_data: TaskCb, session: Async
 
     match callback_data.action:
         case "view":
-            await safe_edit(call.message, task_card_text(task, user.timezone), task_card_kb(task.id, back=True))
+            await safe_edit(call.message, task_card_text(task, user.timezone), task_card_kb(task, back=True))
             await call.answer()
+
+        case "done" if task.recurrence:  # ish takrorlanuvchi qilinishidan oldingi xabar
+            await _finish_occurrence(call, session, user, task, due_stamp(task))
 
         case "done":
             await repo.mark_done(session, task)

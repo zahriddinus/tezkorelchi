@@ -7,6 +7,7 @@ from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.db.models import Reminder, Task, TaskStatus, User
+from bot.utils.recurrence import next_due_utc
 from bot.utils.timeutils import utcnow
 
 
@@ -58,6 +59,24 @@ async def set_sound_tips_left(session: AsyncSession, user: User, count: int) -> 
 
 # ---------- Ishlar ----------
 
+def _build_reminders(due_at: datetime, offsets: list[int], recurrence: str) -> list[Reminder]:
+    """Takrorlanuvchi ishda o'tib ketgan eslatmalar tashlab ketiladi: ular keyingi safar ishlaydi."""
+    now = utcnow()
+    return [
+        Reminder(offset_minutes=m, remind_at=due_at - timedelta(minutes=m), sent=False)
+        for m in sorted(set(offsets), reverse=True)
+        if not recurrence or due_at - timedelta(minutes=m) > now
+    ]
+
+
+def _pack_offsets(offsets: list[int]) -> str:
+    return ",".join(str(m) for m in sorted(set(offsets)))
+
+
+def task_offsets(task: Task) -> list[int]:
+    return [int(m) for m in task.offsets.split(",") if m]
+
+
 async def create_task(
     session: AsyncSession,
     user_id: int,
@@ -65,12 +84,13 @@ async def create_task(
     due_at: datetime,
     offsets: list[int],
     nag: bool = True,
+    recurrence: str = "",
 ) -> Task:
-    task = Task(user_id=user_id, title=title, due_at=due_at, status=TaskStatus.ACTIVE, nag=nag)
-    task.reminders = [
-        Reminder(offset_minutes=m, remind_at=due_at - timedelta(minutes=m), sent=False)
-        for m in sorted(set(offsets), reverse=True)
-    ]
+    task = Task(
+        user_id=user_id, title=title, due_at=due_at, status=TaskStatus.ACTIVE, nag=nag,
+        recurrence=recurrence, offsets=_pack_offsets(offsets),
+    )
+    task.reminders = _build_reminders(due_at, offsets, recurrence)
     session.add(task)
     await session.commit()
     return task
@@ -84,6 +104,7 @@ async def update_task(
     due_at: datetime | None = None,
     offsets: list[int] | None = None,
     nag: bool | None = None,
+    recurrence: str | None = None,
 ) -> Task:
     """Faqat berilgan maydonlarni o'zgartiradi. offsets berilsa, eslatmalar qaytadan tuziladi."""
     if title is not None:
@@ -92,11 +113,11 @@ async def update_task(
         task.due_at = due_at
     if nag is not None:
         task.nag = nag
+    if recurrence is not None:
+        task.recurrence = recurrence
     if offsets is not None:
-        task.reminders = [
-            Reminder(offset_minutes=m, remind_at=task.due_at - timedelta(minutes=m), sent=False)
-            for m in sorted(set(offsets), reverse=True)
-        ]
+        task.offsets = _pack_offsets(offsets)
+        task.reminders = _build_reminders(task.due_at, offsets, task.recurrence)
     await session.commit()
     return task
 
@@ -144,6 +165,60 @@ async def list_active_tasks_between(
         .order_by(Task.due_at)
     )
     return list(result.unique().scalars())
+
+
+async def advance_task(session: AsyncSession, task: Task) -> bool:
+    """Takrorlanuvchi ishni navbatdagi vaqtga o'tkazadi. Shu orada boshqa joyda o'tkazilgan bo'lsa False."""
+    now = utcnow()
+    next_due = next_due_utc(task.recurrence, task.due_at, task.user.timezone, now)
+    result = await session.execute(
+        update(Task)
+        .where(Task.id == task.id, Task.due_at == task.due_at, Task.status == TaskStatus.ACTIVE)
+        .values(due_at=next_due)
+        .execution_options(synchronize_session=False)
+    )
+    moved = result.rowcount > 0
+    if moved:
+        # Yuborilganlari statistika uchun 2 kun saqlanadi
+        await session.execute(
+            delete(Reminder)
+            .where(
+                Reminder.task_id == task.id,
+                Reminder.sent.is_(False) | (Reminder.remind_at < now - timedelta(days=2)),
+            )
+            .execution_options(synchronize_session=False)
+        )
+        for r in _build_reminders(next_due, task_offsets(task), task.recurrence):
+            await session.execute(
+                insert(Reminder).values(
+                    task_id=task.id, offset_minutes=r.offset_minutes, remind_at=r.remind_at,
+                    sent=False, attempt=0,
+                )
+            )
+    await session.commit()
+    await session.refresh(task, ["due_at", "reminders"])
+    return moved
+
+
+async def get_finished_recurring(session: AsyncSession, now: datetime, limit: int = 100) -> list[Task]:
+    """Vaqti o'tgan va kutilayotgan eslatmasi (takror, "keyinroq") qolmagan takrorlanuvchi ishlar."""
+    waiting = select(Reminder.id).where(Reminder.task_id == Task.id, Reminder.sent.is_(False)).exists()
+    result = await session.execute(
+        select(Task)
+        .where(Task.status == TaskStatus.ACTIVE, Task.recurrence != "", Task.due_at <= now, ~waiting)
+        .limit(limit)
+    )
+    return list(result.unique().scalars())
+
+
+async def drop_snoozed(session: AsyncSession, task: Task) -> None:
+    await session.execute(
+        delete(Reminder).where(
+            Reminder.task_id == task.id, Reminder.sent.is_(False), Reminder.offset_minutes.is_(None)
+        )
+    )
+    await session.commit()
+    await session.refresh(task, ["reminders"])
 
 
 async def mark_done(session: AsyncSession, task: Task) -> None:

@@ -1,3 +1,5 @@
+from html import escape
+
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
@@ -18,7 +20,9 @@ HELP_TEXT = (
     "<b>2-usul (tez):</b> bitta xabarda yozing:\n"
     "• <code>Doktorga borish ertaga 14:30</code>\n"
     "• <code>Majlis 28.11 10:00</code>\n"
-    "• <code>Dori ichish 21:00</code>\n\n"
+    "• <code>Dori ichish har kuni 21:00</code>\n"
+    "• <code>Ingliz tili har dushanba 18:00</code>\n"
+    "• <code>Kvartira to'lovi har oy 5 10:00</code>\n\n"
     "Keyin qachon eslatishni tanlaysiz. O'zgartirmasangiz: 2 soat, 1 soat, "
     "15 daqiqa oldin va aynan vaqtida eslataman.\n\n"
     "🔁 Vaqti kelganda javob bermasangiz, yana bir necha marta eslataman. "
@@ -36,14 +40,15 @@ HELP_TEXT = (
 async def cmd_start(message: Message, state: FSMContext, user: User) -> None:
     await state.clear()
     await message.answer(
-        f"👋 Salom, <b>{message.from_user.first_name}</b>!\n\n"
+        f"👋 Salom, <b>{escape(message.from_user.first_name)}</b>!\n\n"
         "Men ishlaringizni eslatib turaman ⏰\n"
         "Nima qilmoqchi ekaningizni va qachonligini yozing. "
         "Vaqti yaqinlashganda sizga xabar beraman.\n\n"
         f"🌍 Vaqt zonangiz: {timezone_label(user.timezone)} "
         "(⚙️ Sozlamalar bo'limida o'zgartirsa bo'ladi)\n\n" + HELP_TEXT + "\n\n"
         "🔒 <i>Ishlaringiz faqat eslatma yuborish uchun saqlanadi "
-        "va boshqa hech kimga berilmaydi.</i>",
+        "va boshqa hech kimga berilmaydi. Faqat 🗣 o'qib berishni o'zingiz yoqsangiz, "
+        "ish nomi ovoz tayyorlash uchun Microsoft xizmatiga yuboriladi.</i>",
         reply_markup=main_menu(),
     )
 

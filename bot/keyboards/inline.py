@@ -1,5 +1,5 @@
 import calendar
-from datetime import date
+from datetime import date, timezone
 
 from aiogram.types import InlineKeyboardButton as Btn
 from aiogram.types import InlineKeyboardMarkup
@@ -7,10 +7,11 @@ from aiogram.types import InlineKeyboardMarkup
 from bot.db.models import Task, User
 from bot.keyboards.callbacks import (
     CANCEL, NAG_TOGGLE, NOOP, OFFSETS_SAVE, TIME_BACK, TIME_MANUAL,
-    CalCb, DateCb, EditCb, NagCb, OffsetCb, PageCb, SettingsCb, TaskCb, TimeCb, TzCb,
+    CalCb, DateCb, DoneCb, EditCb, NagCb, OffsetCb, PageCb, RepeatCb, SettingsCb, TaskCb, TimeCb, TzCb,
     VoiceCb,
 )
 from bot.services.tts import VOICES
+from bot.utils import recurrence
 from bot.utils.timeutils import MONTHS, WEEKDAYS_SHORT, human_offset
 
 SNOOZE_MINUTES = 10
@@ -93,7 +94,9 @@ def offset_label(minutes: int) -> str:
     return "Aynan vaqtida" if minutes == 0 else f"{human_offset(minutes)} oldin"
 
 
-def offsets_kb(available: list[int], selected: set[int], nag: bool | None) -> InlineKeyboardMarkup:
+def offsets_kb(
+    available: list[int], selected: set[int], nag: bool | None, repeat: str
+) -> InlineKeyboardMarkup:
     """nag=None bo'lsa "takrorla" tugmasi ko'rsatilmaydi."""
     buttons = [
         Btn(
@@ -108,17 +111,60 @@ def offsets_kb(available: list[int], selected: set[int], nag: bool | None) -> In
             text=f"{'✅' if nag else '▫️'} 🔁 Javob bermagunimcha takrorla",
             callback_data=NAG_TOGGLE,
         )])
+    rows.append([Btn(
+        text=f"🔄 Takrorlanish: {recurrence.label(repeat).lower()}",
+        callback_data=RepeatCb(value="menu").pack(),
+    )])
     rows.append([Btn(text="💾 Saqlash", callback_data=OFFSETS_SAVE), CANCEL_BTN])
     return _kb(rows)
 
 
+def repeat_options(day: date) -> dict[str, str]:
+    """Tugma qiymati -> qoida. Haftalik va oylik qoida tanlangan sanaga bog'lanadi."""
+    return {
+        "once": recurrence.ONCE,
+        "daily": recurrence.DAILY,
+        "work": recurrence.WORKDAYS,
+        "weekly": recurrence.weekly(day.weekday()),
+        "monthly": recurrence.monthly(day.day),
+    }
+
+
+def repeat_kb(current: str, day: date) -> InlineKeyboardMarkup:
+    rows = [
+        [Btn(
+            text=("✅ " if rule == current else "") + recurrence.label(rule),
+            callback_data=RepeatCb(value=value).pack(),
+        )]
+        for value, rule in repeat_options(day).items()
+    ]
+    return _kb(rows + [[Btn(text="⬅️ Orqaga", callback_data=RepeatCb(value="back").pack())]])
+
+
 # ---------- Ishlar ----------
 
-def task_card_kb(task_id: int, back: bool = False) -> InlineKeyboardMarkup:
-    rows = [[
-        Btn(text="✅ Bajarildi", callback_data=TaskCb(action="done", task_id=task_id).pack()),
-        Btn(text="🗑 O'chirish", callback_data=TaskCb(action="delete", task_id=task_id).pack()),
-    ]]
+def due_stamp(task: Task) -> int:
+    return int(task.due_at.replace(tzinfo=timezone.utc).timestamp())
+
+
+def _done_btn(task: Task, due: int | None = None) -> Btn:
+    data = (
+        DoneCb(task_id=task.id, due=due_stamp(task) if due is None else due) if task.recurrence
+        else TaskCb(action="done", task_id=task.id)
+    )
+    return Btn(text="✅ Bajarildi", callback_data=data.pack())
+
+
+def _delete_btn(task: Task) -> Btn:
+    return Btn(
+        text="🗑 Butunlay o'chirish" if task.recurrence else "🗑 O'chirish",
+        callback_data=TaskCb(action="delete", task_id=task.id).pack(),
+    )
+
+
+def task_card_kb(task: Task, back: bool = False) -> InlineKeyboardMarkup:
+    task_id = task.id
+    rows = [[_done_btn(task), _delete_btn(task)]]
     rows.append([Btn(text="✏️ Tahrirlash", callback_data=EditCb(field="menu", task_id=task_id).pack())])
     if back:
         rows.append([Btn(text="⬅️ Ro'yxatga", callback_data=PageCb(page=0).pack())])
@@ -148,18 +194,19 @@ def edit_menu_kb(task_id: int, title: str) -> InlineKeyboardMarkup:
     ])
 
 
-def reminder_kb(task_id: int, with_ack: bool = False) -> InlineKeyboardMarkup:
+def reminder_kb(task: Task, with_ack: bool = False, done_due: int | None = None) -> InlineKeyboardMarkup:
+    task_id = task.id
     ack = [Btn(text="👌 Ko'rdim", callback_data=TaskCb(action="ack", task_id=task_id).pack())]
     return _kb([
         [
-            Btn(text="✅ Bajarildi", callback_data=TaskCb(action="done", task_id=task_id).pack()),
+            _done_btn(task, done_due),
             Btn(
                 text=f"⏰ {SNOOZE_MINUTES} daq keyin",
                 callback_data=TaskCb(action="snooze", task_id=task_id).pack(),
             ),
         ],
         (ack if with_ack else [])
-        + [Btn(text="🗑 O'chirish", callback_data=TaskCb(action="delete", task_id=task_id).pack())],
+        + [_delete_btn(task)],
     ])
 
 

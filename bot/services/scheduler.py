@@ -103,7 +103,13 @@ async def send_due_reminders(bot: Bot, sessionmaker: async_sessionmaker) -> None
                     bot,
                     task.user_id,
                     reminder_message_text(reminder, user.timezone, is_last=repeat_at is None),
-                    reminder_kb(task.id, with_ack=not reminder.offset_minutes),
+                    reminder_kb(
+                        task,
+                        with_ack=not reminder.offset_minutes,
+                        # "Keyinroq" eslatmasi kelguncha ish keyingi safarga o'tgan bo'lsa,
+                        # "Bajarildi" o'sha keyingi safarni yopib qo'ymasin
+                        done_due=0 if reminder.offset_minutes is None and task.due_at > now else None,
+                    ),
                     audio,
                 )
             except TelegramForbiddenError:
@@ -133,12 +139,20 @@ async def send_due_reminders(bot: Bot, sessionmaker: async_sessionmaker) -> None
             await asyncio.sleep(0.05)  # Telegram limitlaridan oshmaslik uchun
 
 
+async def roll_over_tasks(sessionmaker: async_sessionmaker) -> None:
+    """Javobsiz qolgan takrorlanuvchi ishlarni navbatdagi vaqtga o'tkazadi."""
+    async with sessionmaker() as session:
+        for task in await repo.get_finished_recurring(session, utcnow()):
+            await repo.advance_task(session, task)
+
+
 async def reminder_loop(bot: Bot, sessionmaker: async_sessionmaker) -> None:
     global last_success
     logger.info("Eslatmalar jarayoni ishga tushdi")
     while True:
         try:
             await send_due_reminders(bot, sessionmaker)
+            await roll_over_tasks(sessionmaker)
             last_success = time.monotonic()
         except Exception:
             logger.exception("Eslatmalarni tekshirishda xato")

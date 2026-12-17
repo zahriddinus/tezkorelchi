@@ -36,6 +36,17 @@ class TaskCb(CallbackData, prefix="task"):
     task_id: int
 
 
+class DoneCb(CallbackData, prefix="rdone"):
+    """Takrorlanuvchi ishda "Bajarildi": eski xabardagi tugma keyingi safarni yopib qo'ymasligi uchun."""
+
+    task_id: int
+    due: int  # qaysi safar ekani (UTC, epoch soniya), 0 = oldingi safarning "keyinroq" eslatmasi
+
+
+class RepeatCb(CallbackData, prefix="rep"):
+    value: str  # menu | back | once | daily | work | weekly | monthly
+
+
 class EditCb(CallbackData, prefix="edit"):
     field: str  # menu | title | when | offsets
     task_id: int

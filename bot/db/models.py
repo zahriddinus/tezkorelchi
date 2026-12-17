@@ -45,6 +45,9 @@ class Task(Base):
     due_at: Mapped[datetime] = mapped_column(DateTime, index=True)  # UTC
     status: Mapped[str] = mapped_column(String(16), default=TaskStatus.ACTIVE, index=True)
     nag: Mapped[bool] = mapped_column(Boolean, default=True)  # shu ish uchun qat'iy rejim
+    # Takrorlanish qoidasi (utils/recurrence.py), bo'sh = bir martalik. due_at doim navbatdagi vaqt
+    recurrence: Mapped[str] = mapped_column(String(32), default="")
+    offsets: Mapped[str] = mapped_column(String(64), default="")  # "120,60,0": keyingi safar uchun
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     user: Mapped[User] = relationship(lazy="joined")

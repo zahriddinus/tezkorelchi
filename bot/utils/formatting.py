@@ -3,6 +3,7 @@
 from html import escape
 
 from bot.db.models import Reminder, Task
+from bot.utils import recurrence
 from bot.utils.timeutils import fmt_dt, human_offset, to_local, utcnow
 
 
@@ -20,6 +21,8 @@ def task_card_text(task: Task, tz: str) -> str:
     due = to_local(task.due_at, tz)
     mark = "⚠️ <i>Vaqti o'tgan</i>\n" if task.due_at <= utcnow() else ""
     lines = [f"📌 <b>{escape(task.title)}</b>", f"🕑 {fmt_dt(due)}", mark]
+    if task.recurrence:
+        lines.insert(2, f"🔄 {recurrence.label(task.recurrence)}")
 
     pending = [r for r in task.reminders if not r.sent]
     if pending:
@@ -35,6 +38,9 @@ def reminder_message_text(reminder: Reminder, tz: str, is_last: bool = False) ->
     """is_last: qat'iy rejimdagi oxirgi takror."""
     task = reminder.task
     body = f"📌 <b>{escape(task.title)}</b>\n🕑 {fmt_dt(to_local(task.due_at, tz))}"
+
+    if task.recurrence:
+        body += f"\n🔄 {recurrence.label(task.recurrence)}"
 
     if reminder.attempt > 0:
         if is_last:
