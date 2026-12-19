@@ -8,6 +8,7 @@ NOOP = "noop"
 OFFSETS_SAVE = "offsets_save"
 NAG_TOGGLE = "nag_toggle"    # ish qo'shishda "takrorla" tugmasi
 TIME_MANUAL = "time_manual"  # "O'zim kiritaman" tugmasi
+TRY_DEMO = "try_demo"        # /start: namuna eslatma
 TIME_BACK = "time_back"      # qo'lda kiritishdan tayyor vaqtlarga qaytish
 
 
@@ -32,7 +33,7 @@ class OffsetCb(CallbackData, prefix="off"):
 
 
 class TaskCb(CallbackData, prefix="task"):
-    action: str  # view | done | delete | restore | snooze | ack
+    action: str  # view | done | delete | restore | snooze | snooze60 | snooze1440 | ack
     task_id: int
 
 

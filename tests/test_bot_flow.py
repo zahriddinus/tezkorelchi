@@ -119,11 +119,11 @@ class App:
             return (await repo.create_task(session, USER_ID, title, due, list(offsets), True, recurrence)).id
 
 
-def run(scenario, tmp_path, lang="uz", key=None):
+def run(scenario, tmp_path, lang="uz", key=None, admin=None):
     async def main():
         engine, sessions = create_db(f"sqlite+aiosqlite:///{(tmp_path / 't.db').as_posix()}")
         await init_db(engine)
-        config = Config("1:A", "x", TZ, None, gemini_api_key=key)
+        config = Config("1:A", "x", TZ, admin, gemini_api_key=key)
         bot = Bot("1:A", session=FakeTelegram(), default=DefaultBotProperties(parse_mode="HTML"))
         dp = Dispatcher(storage=MemoryStorage(), config=config)
         dp.update.middleware(DbMiddleware(sessions, TZ))
@@ -444,5 +444,96 @@ def test_inline_share_card(tmp_path, chat_type, query, card):
             [result] = answer.results
             assert "🎤" in result.input_message_content.message_text
             assert result.reply_markup.inline_keyboard[0][0].url == "https://t.me/tezkorelchi_bot"
+
+    run(scenario, tmp_path)
+
+
+def _reply_to(message_id: int) -> Message:
+    return Message(message_id=message_id, date=datetime.now(UTC), chat=CHAT, text="x")
+
+
+def test_snooze_hour_and_tomorrow(tmp_path):
+    async def scenario(app):
+        task_id = await app.new_task()
+        [sent] = await app.remind(task_id)
+        datas = [b.callback_data for row in sent.reply_markup.inline_keyboard for b in row]
+        assert {f"task:snooze:{task_id}", f"task:snooze60:{task_id}", f"task:snooze1440:{task_id}"} <= set(datas)
+        await app.press(f"task:snooze1440:{task_id}")
+        [task] = await app.tasks()
+        later = [r.remind_at for r in task.reminders if not r.sent and r.offset_minutes is None]
+        assert any(abs((r - utcnow()).total_seconds() - 86400) < 60 for r in later)
+        assert "Ertaga" in app.text
+
+    run(scenario, tmp_path)
+
+
+def test_reply_to_reminder_moves_task(tmp_path):
+    async def scenario(app):
+        task_id = await app.new_task("Doktor")
+        await app.remind(task_id)
+        [task] = await app.tasks()
+        await app.send(text="ertaga 9:00", reply_to_message=_reply_to(task.reminder_message_id))
+        [task] = await app.tasks()
+        local = to_local(task.due_at, TZ)
+        assert (local.date() - to_local(utcnow(), TZ).date()).days == 1 and (local.hour, local.minute) == (9, 0)
+        assert "Ko'chirildi" in app.text
+        assert any(not r.sent for r in task.reminders)
+
+        await app.send(text="bilmadim", reply_to_message=_reply_to(task.reminder_message_id))
+        assert "tushunmadim" in app.text
+
+        await app.send(text="Choy ertaga 10:00", reply_to_message=_reply_to(12345))  # eslatma emas: yangi ish
+        assert "Ko'chirildi" not in app.text and "offsets_save" in app.buttons
+
+    run(scenario, tmp_path)
+
+
+def test_reply_to_recurring_reminder_keeps_schedule(tmp_path):
+    async def scenario(app):
+        task_id = await app.new_task("Dori", recurrence="daily")
+        await app.remind(task_id)
+        [before] = await app.tasks()
+        await app.send(text="30 daqiqadan keyin", reply_to_message=_reply_to(before.reminder_message_id))
+        [task] = await app.tasks()
+        assert task.due_at == before.due_at
+        assert any(r.offset_minutes is None and not r.sent for r in task.reminders)
+        assert "Yana eslataman" in app.text
+
+    run(scenario, tmp_path)
+
+
+def test_feedback_goes_to_admin(tmp_path):
+    async def scenario(app):
+        await app.say("/fikr")
+        assert "bitta xabarda" in app.text
+        await app.say("Zo'r bot, rahmat")
+        to_admin = [c for c in app.calls if isinstance(c, SendMessage) and c.chat_id == 999]
+        assert len(to_admin) == 1 and "Zo'r bot, rahmat" in to_admin[0].text
+        assert "Rahmat" in app.text
+        await app.say("Doktor ertaga 14:30")  # holat tozalangan: oddiy ish
+        assert not [c for c in app.calls if isinstance(c, SendMessage) and c.chat_id == 999]
+        await app.say("/feedback Tez yozildi")
+        assert [c for c in app.calls if isinstance(c, SendMessage) and c.chat_id == 999]
+
+    run(scenario, tmp_path, admin=999)
+
+
+def test_feedback_without_admin_says_so(tmp_path):
+    async def scenario(app):
+        await app.say("/fikr Salom")
+        assert "yuborib bo'lmadi" in app.text
+
+    run(scenario, tmp_path)
+
+
+def test_try_demo_creates_reminder_in_a_minute(tmp_path):
+    async def scenario(app):
+        await app.press("try_demo")
+        [task] = await app.tasks()
+        assert task.title == "Birinchi eslatmam 🎉" and not task.nag
+        assert 50 <= (task.due_at - utcnow()).total_seconds() <= 61
+        assert "1 daqiqadan keyin" in app.text
+        [sent] = await app.remind(task.id)
+        assert "Birinchi eslatmam" in sent.text
 
     run(scenario, tmp_path)

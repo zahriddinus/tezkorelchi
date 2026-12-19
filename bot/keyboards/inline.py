@@ -6,6 +6,7 @@ from aiogram.types import InlineKeyboardMarkup
 
 from bot.db.models import Task, User
 from bot.keyboards.callbacks import (
+    TRY_DEMO,
     CANCEL, NAG_TOGGLE, NOOP, OFFSETS_SAVE, TIME_BACK, TIME_MANUAL,
     CalCb, DateCb, DigestCb, DigestMenuCb, DoneCb, EditCb, LangCb, NagCb,
     OffsetCb, PageCb, RepeatCb, SettingsCb, TaskCb, TimeCb, TzCb,
@@ -15,7 +16,7 @@ from bot.i18n import LANGUAGES, get_lang, t
 from bot.utils import recurrence
 from bot.utils.timeutils import human_offset
 
-SNOOZE_MINUTES = 10
+SNOOZES = {"snooze": 10, "snooze60": 60, "snooze1440": 1440}  # tugma -> daqiqa
 
 
 def _cancel_btn() -> Btn:
@@ -207,14 +208,11 @@ def edit_menu_kb(task_id: int, title: str) -> InlineKeyboardMarkup:
 def reminder_kb(task: Task, with_ack: bool = False, done_due: int | None = None) -> InlineKeyboardMarkup:
     task_id = task.id
     ack = [Btn(text=t("btn_ack"), callback_data=TaskCb(action="ack", task_id=task_id).pack())]
+    snooze_labels = {"snooze": t("btn_snooze", n=10), "snooze60": t("btn_snooze_hour"), "snooze1440": t("btn_snooze_day")}
     return _kb([
-        [
-            _done_btn(task, done_due),
-            Btn(
-                text=t("btn_snooze", n=SNOOZE_MINUTES),
-                callback_data=TaskCb(action="snooze", task_id=task_id).pack(),
-            ),
-        ],
+        [_done_btn(task, done_due)],
+        [Btn(text=label, callback_data=TaskCb(action=action, task_id=task_id).pack())
+         for action, label in snooze_labels.items()],
         (ack if with_ack else [])
         + [_delete_btn(task)],
     ])
@@ -361,13 +359,15 @@ def nag_kb(user: User) -> InlineKeyboardMarkup:
     return _kb(rows + [_settings_back("alerts")])
 
 
-def lang_kb(start: bool = False) -> InlineKeyboardMarkup:
-    """start: /start ostidagi tanlov, unda "Orqaga" tugmasi kerak emas."""
+def lang_kb(start: bool = False, demo: bool = False) -> InlineKeyboardMarkup:
+    """start: /start ostidagi tanlov, unda "Orqaga" tugmasi kerak emas. demo: "Sinab ko'rish" tugmasi."""
     buttons = [
         Btn(text=("✅ " if code == get_lang() else "") + label, callback_data=LangCb(code=code, start=start).pack())
         for code, label in LANGUAGES.items()
     ]
-    return _kb([buttons] if start else [*_chunks(buttons, 1), _settings_back()])
+    if start:
+        return _kb([buttons] + ([[Btn(text=t("btn_try"), callback_data=TRY_DEMO)]] if demo else []))
+    return _kb([*_chunks(buttons, 1), _settings_back()])
 
 
 TIMEZONES = {  # zona -> (bayroq, UTC farqi), shahar nomlari locales/ da

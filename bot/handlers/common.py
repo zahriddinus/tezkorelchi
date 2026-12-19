@@ -1,8 +1,12 @@
+import logging
+from datetime import timedelta
 from html import escape
 
-from aiogram import F, Router
-from aiogram.filters import Command, CommandStart
+from aiogram import Bot, F, Router
+from aiogram.exceptions import TelegramAPIError
+from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (
     CallbackQuery,
     InlineKeyboardButton,
@@ -12,16 +16,27 @@ from aiogram.types import (
     InputTextMessageContent,
     Message,
 )
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.config import Config
+from bot.db import repo
 from bot.db.models import User
 from bot.i18n import t
-from bot.keyboards.callbacks import CANCEL, NOOP
-from bot.keyboards.inline import lang_kb, timezone_label
-from bot.keyboards.reply import main_menu
+from bot.keyboards.callbacks import CANCEL, NOOP, TRY_DEMO
+from bot.keyboards.inline import cancel_kb, lang_kb, timezone_label
+from bot.keyboards.reply import BTN_NEW, BTN_SETTINGS, BTN_TASKS, BTN_TODAY, main_menu
 from bot.utils.telegram import safe_edit
+from bot.utils.timeutils import utcnow
 
 router = Router(name="common")
+logger = logging.getLogger(__name__)
+
+DEMO_DELAY = timedelta(minutes=1)
+MENU_BUTTONS = BTN_NEW | BTN_TASKS | BTN_TODAY | BTN_SETTINGS
+
+
+class Feedback(StatesGroup):
+    text = State()
 
 
 def help_text(config: Config) -> str:
@@ -37,7 +52,7 @@ def start_text(name: str, user: User, config: Config) -> str:
 async def cmd_start(message: Message, state: FSMContext, user: User, config: Config) -> None:
     await state.clear()
     await message.answer(start_text(message.from_user.first_name, user, config), reply_markup=main_menu())
-    await message.answer("🌐 Til / Язык / Language", reply_markup=lang_kb(start=True))
+    await message.answer("🌐 Til / Язык / Language", reply_markup=lang_kb(start=True, demo=True))
 
 
 @router.message(Command("help"))
@@ -56,6 +71,48 @@ async def cb_cancel(call: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     await safe_edit(call.message, t("cancelled"))
     await call.answer()
+
+
+@router.callback_query(F.data == TRY_DEMO)
+async def try_demo(call: CallbackQuery, session: AsyncSession, user: User) -> None:
+    """Yangi odamga eslatma qanday kelishini 1 daqiqada ko'rsatadi."""
+    await repo.create_task(session, user.id, t("demo_title"), utcnow() + DEMO_DELAY, [0], nag=False)
+    await call.message.edit_reply_markup(reply_markup=lang_kb(start=True))
+    await call.message.answer(t("demo_created"))
+    await call.answer()
+
+
+# ---------- Fikr bildirish ----------
+
+@router.message(Command("fikr", "feedback"))
+async def cmd_feedback(message: Message, state: FSMContext, command: CommandObject, bot: Bot, config: Config) -> None:
+    if command.args:
+        await _send_feedback(message, command.args, bot, config)
+        return
+    await state.set_state(Feedback.text)
+    await message.answer(t("feedback_ask"), reply_markup=cancel_kb())
+
+
+@router.message(Feedback.text, F.text, ~F.text.startswith("/"), ~F.text.in_(MENU_BUTTONS))
+async def got_feedback(message: Message, state: FSMContext, bot: Bot, config: Config) -> None:
+    await state.clear()
+    await _send_feedback(message, message.text, bot, config)
+
+
+async def _send_feedback(message: Message, text: str, bot: Bot, config: Config) -> None:
+    sender = message.from_user
+    who = f'<a href="tg://user?id={sender.id}">{escape(sender.full_name)}</a>'
+    if sender.username:
+        who += f" (@{sender.username})"
+    try:
+        if config.admin_id is None:
+            raise RuntimeError("ADMIN_ID yo'q")
+        await bot.send_message(config.admin_id, f"💬 <b>Yangi fikr</b>\n👤 {who} · {sender.id}\n\n{escape(text, quote=False)}")
+    except (TelegramAPIError, RuntimeError):
+        logger.exception("Fikrni adminga yuborib bo'lmadi")
+        await message.answer(t("feedback_failed"))
+        return
+    await message.answer(t("feedback_thanks"), reply_markup=main_menu())
 
 
 @router.callback_query(F.data == NOOP)

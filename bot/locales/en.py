@@ -59,6 +59,7 @@ TEXTS = {
         "and 15 minutes before, and at the exact time.\n\n"
         "🔁 If you don't respond, I'll remind you a few more times. "
         "You can change this or turn it off in ⚙️ Settings.\n\n"
+        "↩️ Reply to a reminder with a new time (for example, <code>tomorrow at 9:00</code>) to move the task.\n\n"
         "☀️ Every day at 07:00 I send yesterday's unfinished tasks and today's tasks, and 🌙 at 21:00 the results "
         "of the day and the plan for tomorrow (you can change the times in Settings).\n\n"
         "<b>Commands:</b>\n"
@@ -66,6 +67,7 @@ TEXTS = {
         "/tasks — my tasks\n"
         "/today — today's tasks\n"
         "/settings — language, time zone, sounds, repeats, summaries\n"
+        "/feedback — suggestions or problems\n"
         "/cancel — cancel"
     ),
     "cancelled": "❌ Cancelled.\n\n✍️ Type a new task below or send a voice message.",
@@ -177,7 +179,9 @@ TEXTS = {
     "btn_edit": "✏️ Edit",
     "btn_to_list": "⬅️ To the list",
     "btn_ack": "👌 Got it",
-    "btn_snooze": "⏰ In {n} min",
+    "btn_snooze": "⏰ {n} min",
+    "btn_snooze_hour": "⏰ 1 hour",
+    "btn_snooze_day": "⏰ Tomorrow",
     "tasks_empty": (
         "📭 You have no planned tasks yet.\n\n"
         "To add one, press <b>➕ New task</b>."
@@ -195,7 +199,7 @@ TEXTS = {
     "task_restored": "↩️ <b>Task restored!</b>",
     "acknowledged": "👌 <i>You've seen it. The task is still on your list.</i>",
     "acknowledged_alert": "OK, I won't repeat it 👌",
-    "snoozed": "⏰ <i>I'll remind you again in {n} minutes.</i>",
+    "snoozed": "⏰ <i>I'll remind you again: {when}</i>",
     "snoozed_alert": "OK 👌",
     "task_closed": "This task is already closed.",
     "task_not_found": "🤷 Task not found (it may have been deleted or completed).",
@@ -359,8 +363,20 @@ TEXTS = {
     # ---------- Telegram profili ----------
     "commands": {
         "new": "➕ New task", "tasks": "📋 My tasks", "today": "📅 Today's tasks",
-        "settings": "⚙️ Settings", "help": "📖 Help", "cancel": "❌ Cancel",
+        "settings": "⚙️ Settings", "help": "📖 Help", "feedback": "💬 Send feedback", "cancel": "❌ Cancel",
     },
+    "task_moved": "✅ Moved: <b>{title}</b>\n🕑 {when}",
+    "reply_not_understood": "I didn't get the time 🤔\nFor example: <code>tomorrow at 9:00</code> or <code>in 30 minutes</code>",
+    "btn_try": "🎯 Try it: a reminder in 1 min",
+    "demo_title": "My first reminder 🎉",
+    "demo_created": (
+        "👌 A reminder will arrive here in 1 minute.\n\n"
+        "Try its buttons: ✅ Done or ⏰ remind me later.\n"
+        "Reply to a reminder with <code>tomorrow at 9:00</code> and the task moves to that time."
+    ),
+    "feedback_ask": "💬 Write your suggestion, problem or feedback in one message. I'll pass it to the bot's owner.",
+    "feedback_thanks": "🙏 Thank you! Your feedback was delivered.",
+    "feedback_failed": "😔 Couldn't send it right now. Please try again a bit later.",
     "share_title": "📨 Send this bot",
     "btn_open_bot": "▶️ Open the bot",
     "short_description": (

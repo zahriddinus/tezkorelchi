@@ -179,7 +179,8 @@ async def choose_language(
     await repo.set_language(session, user, code)
     set_lang(code)
     await safe_edit(
-        call.message, t("row_lang", value=LANGUAGES[code]), lang_kb(start=callback_data.start)
+        call.message, t("row_lang", value=LANGUAGES[code]),
+        lang_kb(start=callback_data.start, demo=callback_data.start)
     )
     await call.answer(t("saved"))
     if not changed:

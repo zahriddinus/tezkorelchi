@@ -12,10 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.db import repo
 from bot.db.models import Task, TaskStatus, User
-from bot.i18n import t
+from bot.i18n import get_lang, t
 from bot.keyboards.callbacks import DoneCb, PageCb, TaskCb
-from bot.keyboards.inline import SNOOZE_MINUTES, due_stamp, restore_kb, task_card_kb, tasks_list_kb
+from bot.keyboards.inline import SNOOZES, due_stamp, restore_kb, task_card_kb, tasks_list_kb
 from bot.keyboards.reply import BTN_TASKS, BTN_TODAY
+from bot.services.parser import parse_when
 from bot.utils.formatting import task_card_text
 from bot.utils.telegram import message_html, safe_edit
 from bot.utils.timeutils import fmt_dt, local_now, to_local, to_utc, utcnow
@@ -164,17 +165,55 @@ async def task_action(call: CallbackQuery, callback_data: TaskCb, session: Async
             )
             await call.answer(t("acknowledged_alert"))
 
-        case "snooze":
+        case action if action in SNOOZES:
             if task.status != TaskStatus.ACTIVE:
                 await call.answer(t("task_closed"), show_alert=True)
                 return
-            await repo.snooze(session, task, SNOOZE_MINUTES)
+            remind_at = utcnow() + timedelta(minutes=SNOOZES[action])
+            await repo.snooze(session, task, remind_at)
             await safe_edit(
                 call.message,
                 f"{message_html(call.message, f'📌 <b>{title}</b>')}\n\n"
-                + t("snoozed", n=SNOOZE_MINUTES),
+                + t("snoozed", when=fmt_dt(to_local(remind_at, user.timezone))),
             )
             await call.answer(t("snoozed_alert"))
 
         case _:
             await call.answer()
+
+
+# ---------- Eslatmaga javob: "ertaga 9:00" ----------
+
+async def _replied_task(message: Message, session: AsyncSession, user: User) -> dict | bool:
+    task = await repo.get_task_by_reminder_message(session, user.id, message.reply_to_message.message_id)
+    return {"task": task} if task else False
+
+
+@router.message(F.reply_to_message, F.text, ~F.text.startswith("/"), _replied_task)
+async def reschedule_by_reply(message: Message, session: AsyncSession, user: User, task: Task) -> None:
+    """Eslatmaga javob qilib yangi vaqt yozilsa, ish o'sha vaqtga ko'chadi.
+
+    Takrorlanuvchi ishning jadvali o'zgarmaydi: faqat o'sha vaqtda yana bir marta eslatiladi.
+    """
+    now = local_now(user.timezone)
+    when = parse_when(message.text, now, get_lang())
+    if when is None:
+        await message.answer(t("reply_not_understood"))
+        return
+    if when.dues:
+        due = when.dues[0]
+    else:  # faqat kun aytilgan: vaqti eskicha qoladi
+        old = to_local(task.due_at, user.timezone)
+        due = datetime.combine(when.day, old.time(), tzinfo=now.tzinfo)
+    if due <= now:
+        await message.answer(t("time_passed"))
+        return
+
+    title = escape(task.title)
+    if task.recurrence:
+        await repo.snooze(session, task, to_utc(due))
+        await message.answer(f"📌 <b>{title}</b>\n\n" + t("snoozed", when=fmt_dt(due)))
+        return
+    offsets = [m for m in repo.task_offsets(task) if due - timedelta(minutes=m) > now] or [0]
+    await repo.update_task(session, task, due_at=to_utc(due), offsets=offsets)
+    await message.answer(t("task_moved", title=title, when=fmt_dt(due)))

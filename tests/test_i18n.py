@@ -44,7 +44,9 @@ def test_same_keys(lang):
 @pytest.mark.parametrize("key", UZ)
 def test_same_shape(lang, key):
     source, translated = UZ[key], LOCALES[lang][key]
-    if isinstance(source, dict):
+    if key == "commands":  # buyruq nomi tilga qarab: /fikr va /feedback
+        assert len(source) == len(translated)
+    elif isinstance(source, dict):
         assert set(source) == set(translated)
     elif isinstance(source, list):
         assert len(source) == len(translated)

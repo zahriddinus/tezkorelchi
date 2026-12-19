@@ -59,6 +59,7 @@ TEXTS = {
         "15 daqiqa oldin va aynan vaqtida eslataman.\n\n"
         "🔁 Vaqti kelganda javob bermasangiz, yana bir necha marta eslataman. "
         "Buni ⚙️ Sozlamalarda o'zgartirsa yoki o'chirsa bo'ladi.\n\n"
+        "↩️ Eslatmaga javob qilib yangi vaqtni yozsangiz (masalan, <code>ertaga 9:00</code>), ish o'sha vaqtga ko'chadi.\n\n"
         "☀️ Har kuni 07:00 da kecha qolgan va bugungi ishlaringizni, 🌙 21:00 da esa kun natijasi va ertangi "
         "rejani yuboraman (vaqtini Sozlamalarda o'zgartirasiz).\n\n"
         "<b>Buyruqlar:</b>\n"
@@ -66,6 +67,7 @@ TEXTS = {
         "/tasks — ishlarim\n"
         "/today — bugungi ishlar\n"
         "/settings — til, vaqt zonasi, ovozlar, takrorlash, xulosalar\n"
+        "/fikr — taklif yoki muammo yozish\n"
         "/cancel — bekor qilish"
     ),
     "cancelled": "❌ Bekor qilindi.\n\n✍️ Yangi ishni pastdan yozing yoki ovozli xabar yuboring.",
@@ -174,7 +176,9 @@ TEXTS = {
     "btn_edit": "✏️ Tahrirlash",
     "btn_to_list": "⬅️ Ro'yxatga",
     "btn_ack": "👌 Ko'rdim",
-    "btn_snooze": "⏰ {n} daq keyin",
+    "btn_snooze": "⏰ {n} daq",
+    "btn_snooze_hour": "⏰ 1 soat",
+    "btn_snooze_day": "⏰ Ertaga",
     "tasks_empty": (
         "📭 Hozircha rejalashtirilgan ishlar yo'q.\n\n"
         "Yangi ish qo'shish uchun <b>➕ Yangi ish</b> tugmasini bosing."
@@ -192,7 +196,7 @@ TEXTS = {
     "task_restored": "↩️ <b>Qaytarildi!</b>",
     "acknowledged": "👌 <i>Ko'rdingiz. Ish ro'yxatda qoldi.</i>",
     "acknowledged_alert": "Yaxshi, boshqa takrorlamayman 👌",
-    "snoozed": "⏰ <i>{n} daqiqadan keyin yana eslataman.</i>",
+    "snoozed": "⏰ <i>Yana eslataman: {when}</i>",
     "snoozed_alert": "Mayli 👌",
     "task_closed": "Bu ish allaqachon yopilgan.",
     "task_not_found": "🤷 Bu ish topilmadi (o'chirilgan yoki bajarilgan bo'lishi mumkin).",
@@ -350,8 +354,20 @@ TEXTS = {
     # ---------- Telegram profili ----------
     "commands": {
         "new": "➕ Yangi ish", "tasks": "📋 Ishlarim", "today": "📅 Bugungi ishlar",
-        "settings": "⚙️ Sozlamalar", "help": "📖 Yordam", "cancel": "❌ Bekor qilish",
+        "settings": "⚙️ Sozlamalar", "help": "📖 Yordam", "fikr": "💬 Fikr bildirish", "cancel": "❌ Bekor qilish",
     },
+    "task_moved": "✅ Ko'chirildi: <b>{title}</b>\n🕑 {when}",
+    "reply_not_understood": "Vaqtni tushunmadim 🤔\nMasalan: <code>ertaga 9:00</code> yoki <code>30 daqiqadan keyin</code>",
+    "btn_try": "🎯 Sinab ko'rish: 1 daqiqada eslatma",
+    "demo_title": "Birinchi eslatmam 🎉",
+    "demo_created": (
+        "👌 1 daqiqadan keyin shu yerga eslatma keladi.\n\n"
+        "Unda tugmalarni sinab ko'ring: ✅ Bajarildi yoki ⏰ keyinroq eslatish.\n"
+        "Eslatmaga javob qilib <code>ertaga 9:00</code> deb yozsangiz, ish o'sha vaqtga ko'chadi."
+    ),
+    "feedback_ask": "💬 Taklif, muammo yoki fikringizni bitta xabarda yozing. Men uni bot egasiga yetkazaman.",
+    "feedback_thanks": "🙏 Rahmat! Fikringiz yetkazildi.",
+    "feedback_failed": "😔 Hozir yuborib bo'lmadi. Birozdan keyin qayta urinib ko'ring.",
     "share_title": "📨 Botni yuborish",
     "btn_open_bot": "▶️ Botni ochish",
     "short_description": (  # 120 belgigacha

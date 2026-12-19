@@ -416,16 +416,21 @@ async def stop_repeats(session: AsyncSession, task: Task) -> None:
     await session.refresh(task, ["reminders"])
 
 
-async def snooze(session: AsyncSession, task: Task, minutes: int) -> None:
+async def snooze(session: AsyncSession, task: Task, remind_at: datetime) -> None:
+    """Yana bir marta eslatadi (remind_at: UTC, naive)."""
     await stop_repeats(session, task)
-    task.reminders.append(
-        Reminder(
-            offset_minutes=None,
-            remind_at=utcnow() + timedelta(minutes=minutes),
-            sent=False,
+    task.reminders.append(Reminder(offset_minutes=None, remind_at=remind_at, sent=False))
+    await session.commit()
+
+
+async def get_task_by_reminder_message(session: AsyncSession, user_id: int, message_id: int) -> Task | None:
+    """Eslatma xabariga javob yozilganda: o'sha xabar qaysi faol ishniki."""
+    result = await session.execute(
+        select(Task).where(
+            Task.user_id == user_id, Task.reminder_message_id == message_id, Task.status == TaskStatus.ACTIVE
         )
     )
-    await session.commit()
+    return result.unique().scalars().first()
 
 
 # ---------- Statistika (admin uchun) ----------
