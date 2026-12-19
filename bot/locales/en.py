@@ -114,7 +114,6 @@ TEXTS = {
         "⌨️ <b>Type the time:</b>\n"
         "For example: <code>14:30</code>, <code>9:15</code> or just <code>18</code>"
     ),
-    "ask_offsets": "🔔 <b>When should I remind you?</b>\nYou can choose more than one.",
     "nag_hint": (
         "🔁 If you don't respond on time, I'll remind you every {interval} min, up to {count} more times."
     ),

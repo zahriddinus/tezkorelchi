@@ -1,7 +1,7 @@
 # ⏰ Eslatma bot
 
 Foydalanuvchi qiladigan ishining nomini va vaqtini yozadi. Bot esa o'sha vaqtdan oldin
-belgilangan oraliqlarda (1 kun, 3 soat, 2 soat, 1 soat, 30, 15, 10 daqiqa oldin yoki aynan vaqtida) eslatadi.
+belgilangan oraliqlarda (2 soat, 1 soat, 15 daqiqa oldin yoki aynan vaqtida) eslatadi.
 Foydalanuvchi o'zgartirmasa, standart tanlov: **2 soat, 1 soat, 15 daqiqa oldin va aynan vaqtida**.
 
 **Stack:** Python 3.12 · aiogram 3 · SQLAlchemy 2 (async) · SQLite

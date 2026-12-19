@@ -33,7 +33,7 @@ router = Router(name="new_task")
 
 MAX_TITLE_LEN = 200
 TIME_PRESETS = [(8, 0), (9, 0), (10, 0), (12, 0), (14, 0), (16, 0), (18, 0), (20, 0)]
-OFFSET_OPTIONS = [1440, 180, 120, 60, 30, 15, 10, 0]  # daqiqalarda
+OFFSET_OPTIONS = [120, 60, 15, 0]  # daqiqalarda
 DEFAULT_OFFSETS = [120, 60, 15, 0]  # o'zgartirilmasa: 2 soat, 1 soat, 15 daqiqa oldin va aynan vaqtida
 
 
@@ -82,9 +82,11 @@ async def ask_offsets(message: Message, state: FSMContext, user: User, edit: boo
     # (takrorlanuvchi ishda ular keyingi safar ishlaydi, shuning uchun hammasi ko'rinadi)
     repeat = data.get("repeat", "")
     dues = [due, *map(datetime.fromisoformat, data.get("more_dues", []))]
-    available = [m for m in OFFSET_OPTIONS if repeat or max(dues) - timedelta(minutes=m) > now]
-
     selected = data.get("offsets")
+    # Eski ishlarda tanlangan boshqa oraliqlar (masalan, 1 kun oldin) ham ko'rinib turadi
+    options = sorted({*OFFSET_OPTIONS, *(selected or [])}, reverse=True)
+    available = [m for m in options if repeat or max(dues) - timedelta(minutes=m) > now]
+
     if selected is None:
         selected = [m for m in DEFAULT_OFFSETS if m in available] or [0]
         await state.update_data(offsets=selected, offsets_auto=True)
@@ -93,7 +95,7 @@ async def ask_offsets(message: Message, state: FSMContext, user: User, edit: boo
     # Takrorlash faqat "aynan vaqtida" eslatmasiga tegishli
     show_nag = user.nag_enabled and 0 in selected
     nag_hint = (
-        "\n\n" + t("nag_hint", interval=user.nag_interval, count=user.nag_count)
+        "\n" + t("nag_hint", interval=user.nag_interval, count=user.nag_count)
         if show_nag and nag else ""
     )
 
@@ -101,8 +103,8 @@ async def ask_offsets(message: Message, state: FSMContext, user: User, edit: boo
     text = (
         f"📌 <b>{escape(data['title'])}</b>\n"
         + "".join(f"🕑 {fmt_dt(d)}\n" for d in dues)
-        + (f"🔄 {recurrence.label(repeat)}\n" if repeat else "") +
-        "\n" + t("ask_offsets") + nag_hint
+        + (f"🔄 {recurrence.label(repeat)}\n" if repeat else "")
+        + nag_hint
     )
     await _show(message, text, offsets_kb(available, set(selected), nag if show_nag else None, repeat), edit)
 
@@ -249,6 +251,9 @@ async def typed_time(message: Message, state: FSMContext, user: User) -> None:
 async def toggle_offset(call: CallbackQuery, callback_data: OffsetCb, state: FSMContext, user: User) -> None:
     data = await state.get_data()
     selected = set(data.get("offsets") or [])
+    if callback_data.minutes not in OFFSET_OPTIONS and callback_data.minutes not in selected:
+        await call.answer()  # eski xabardagi, endi yo'q tugma
+        return
     selected ^= {callback_data.minutes}  # bor bo'lsa olib tashlaydi, yo'q bo'lsa qo'shadi
     await state.update_data(offsets=sorted(selected), offsets_auto=False)
     await ask_offsets(call.message, state, user, edit=True)
