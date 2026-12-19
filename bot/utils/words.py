@@ -66,7 +66,7 @@ MARTA = lat("марта")  # ruscha "8 марта" (sana), o'zbekcha "3 marta" (
 # ---------- Kunlar va kun qismlari ----------
 
 DAY_WORDS = {lat(word): days for word, days in {
-    "bugun": 0, "ertaga": 1, "indinga": 2, "indin": 2,
+    "bugun": 0, "bugungi": 0, "ertaga": 1, "ertangi": 1, "indinga": 2, "indin": 2,
     "сегодня": 0, "завтра": 1, "послезавтра": 2,
     "today": 0, "tonight": 0, "tomorrow": 1, "day after tomorrow": 2, "the day after tomorrow": 2,
 }.items()}

@@ -12,7 +12,8 @@ class Config:
     admin_id: int | None  # zaxira nusxalar va admin buyruqlari shu Telegram ID ga
     healthcheck_url: str | None = None  # healthchecks.io havolasi (maxfiy)
     gemini_api_key: str | None = None  # ovozli xabarni matnga aylantirish uchun (maxfiy), bo'lmasa o'chiq
-    gemini_model: str = "gemini-flash-latest"
+    # Birinchisi band bo'lsa, keyingisi sinaladi. "lite" modellar tez va bepul tarifda kamroq band bo'ladi
+    gemini_models: tuple[str, ...] = ("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.1-flash-lite")
 
     @property
     def sqlite_path(self) -> str | None:
@@ -39,5 +40,6 @@ def load_config() -> Config:
         admin_id=int(admin_id) if admin_id else None,
         healthcheck_url=os.getenv("HEALTHCHECK_URL", "").strip() or None,
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip() or None,
-        gemini_model=os.getenv("GEMINI_MODEL", "").strip() or Config.gemini_model,
+        gemini_models=tuple(m.strip() for m in os.getenv("GEMINI_MODELS", "").split(",") if m.strip())
+        or Config.gemini_models,
     )

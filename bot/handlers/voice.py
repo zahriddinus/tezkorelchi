@@ -28,7 +28,7 @@ async def voice_message(
 
     async with ChatActionSender.typing(chat_id=message.chat.id, bot=bot):
         audio = await bot.download(message.voice)
-        text = await stt.transcribe(audio.read(), config.gemini_api_key, config.gemini_model)
+        text = await stt.transcribe(audio.read(), config.gemini_api_key, config.gemini_models)
     if text is None:
         await message.answer(t("voice_failed"))
         return

@@ -259,7 +259,7 @@ def test_reading_aloud(tmp_path, monkeypatch):
 def _fake_voice(monkeypatch, *answers):
     queue = list(answers)
 
-    async def transcribe(audio, api_key, model):
+    async def transcribe(audio, api_key, models):
         assert (audio, api_key) == (b"ogg", "key")
         return queue.pop(0)
 
@@ -312,19 +312,25 @@ def test_bot_never_stays_silent(tmp_path):
     run(scenario, tmp_path)
 
 
-@pytest.mark.parametrize(("status", "body", "expected"), [
-    (200, {"candidates": [{"content": {"parts": [{"text": "o'ylash", "thought": True}, {"text": ' "Majlis\nertaga" '}]}}]},
-     "Majlis ertaga"),
-    (200, {"candidates": [{"content": {"parts": [{"text": "NO_SPEECH"}]}}]}, ""),
-    (200, {"promptFeedback": {}}, None),
-    (429, {"error": "limit"}, None),
+SPEECH = {"candidates": [{"content": {"parts": [{"text": "o'ylash", "thought": True}, {"text": ' "Majlis\nertaga" '}]}}]}
+
+
+@pytest.mark.parametrize(("answers", "expected", "asked"), [
+    ([(200, SPEECH)], "Majlis ertaga", ["a"]),
+    ([(200, {"candidates": [{"content": {"parts": [{"text": "NO_SPEECH"}]}}]})], "", ["a"]),
+    ([(200, {"promptFeedback": {}})], None, ["a"]),  # javob bor, matn yo'q: boshqa model ham bermaydi
+    ([(400, {"error": "bad"})], None, ["a"]),
+    ([(503, {"error": "band"}), (404, {"error": "yo'q"}), (200, SPEECH)], "Majlis ertaga", ["a", "b", "c"]),
+    ([(429, {"error": "limit"})] * 3, None, ["a", "b", "c"]),
 ])
-def test_transcribe(monkeypatch, status, body, expected):
+def test_transcribe(monkeypatch, answers, expected, asked):
     async def scenario():
-        seen = {}
+        seen, queue = {"paths": []}, list(answers)
 
         async def handler(request):
-            seen.update(key=request.headers["x-goog-api-key"], path=request.path, json=await request.json())
+            seen.update(key=request.headers["x-goog-api-key"], json=await request.json())
+            seen["paths"].append(request.path.strip("/"))
+            status, body = queue.pop(0)
             return web.json_response(body, status=status)
 
         server = web.Application()
@@ -336,10 +342,10 @@ def test_transcribe(monkeypatch, status, body, expected):
         port = site._server.sockets[0].getsockname()[1]
         monkeypatch.setattr(stt, "API_URL", f"http://127.0.0.1:{port}/{{model}}")
         try:
-            assert await stt.transcribe(b"ogg", "key", "m") == expected
+            assert await stt.transcribe(b"ogg", "key", ("a", "b", "c")) == expected
         finally:
             await runner.cleanup()
-        assert (seen["key"], seen["path"]) == ("key", "/m")
+        assert (seen["key"], seen["paths"]) == ("key", asked)
         assert seen["json"]["contents"][0]["parts"][1]["inline_data"] == {"mime_type": "audio/ogg", "data": "b2dn"}
 
     asyncio.run(scenario())

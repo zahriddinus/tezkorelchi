@@ -22,6 +22,8 @@ DATED = [
     ("Dori ichish 9:00", "Dori ichish", "18.12 09:00"),  # bugun o'tib ketgan
     ("Uchrashuv bor Direktor bilan soat 17:00", "Uchrashuv bor Direktor bilan", "17.12 17:00"),
     ("Majlis indinga 10:00", "Majlis", "19.12 10:00"),
+    ("Ertangi soat 14:30 da doktorga borish.", "Doktorga borish", "18.12 14:30"),  # ovozdan
+    ("Bugungi majlis 18:00", "Majlis", "17.12 18:00"),
     # hafta kunlari
     ("Majlis dushanba 10:00", "Majlis", "21.12 10:00"),
     ("Majlis dushanba kuni soat 10:00 da", "Majlis", "21.12 10:00"),

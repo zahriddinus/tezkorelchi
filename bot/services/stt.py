@@ -12,7 +12,8 @@ import aiohttp
 logger = logging.getLogger(__name__)
 
 API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-TIMEOUT = aiohttp.ClientTimeout(total=30)
+TIMEOUT = aiohttp.ClientTimeout(total=15)  # bitta model uchun
+RETRY_STATUSES = {429, 500, 502, 503, 504}  # band yoki vaqtincha ishlamayapti: keyingi model sinaladi
 NO_SPEECH = "NO_SPEECH"
 PROMPT = f"""Transcribe this voice message. It is a short reminder request in Uzbek, Russian or English.
 Rules:
@@ -22,8 +23,22 @@ Rules:
 - If there is no speech, output {NO_SPEECH}."""
 
 
-async def transcribe(audio: bytes, api_key: str, model: str, mime_type: str = "audio/ogg") -> str | None:
-    """Gapirilgan matn. Gap eshitilmasa bo'sh matn, xizmat ishlamasa None."""
+async def transcribe(
+    audio: bytes, api_key: str, models: tuple[str, ...], mime_type: str = "audio/ogg"
+) -> str | None:
+    """Gapirilgan matn. Gap eshitilmasa bo'sh matn, hech bir model ishlamasa None."""
+    async with aiohttp.ClientSession(timeout=TIMEOUT) as http:
+        for model in models:
+            result = await _ask(http, audio, api_key, model, mime_type)
+            if result is not _RETRY:
+                return result
+    return None
+
+
+_RETRY = object()
+
+
+async def _ask(http: aiohttp.ClientSession, audio: bytes, api_key: str, model: str, mime_type: str) -> object:
     payload = {
         "contents": [{"parts": [
             {"text": PROMPT},
@@ -32,17 +47,19 @@ async def transcribe(audio: bytes, api_key: str, model: str, mime_type: str = "a
         "generationConfig": {"temperature": 0},
     }
     try:
-        async with (
-            aiohttp.ClientSession(timeout=TIMEOUT) as http,
-            http.post(API_URL.format(model=model), json=payload, headers={"x-goog-api-key": api_key}) as response,
-        ):
+        headers = {"x-goog-api-key": api_key}
+        async with http.post(API_URL.format(model=model), json=payload, headers=headers) as response:
             if response.status != 200:
-                logger.warning("Ovoz matnga aylanmadi: HTTP %s %s", response.status, (await response.text())[:300])
-                return None
+                logger.warning("%s: HTTP %s %s", model, response.status, (await response.text())[:200])
+                return _RETRY if response.status in RETRY_STATUSES or response.status == 404 else None
             data = await response.json()
+    except (aiohttp.ClientError, TimeoutError, ValueError) as e:
+        logger.warning("%s: %r", model, e)
+        return _RETRY
+    try:
         parts = data["candidates"][0]["content"]["parts"]
-    except (aiohttp.ClientError, TimeoutError, KeyError, IndexError, ValueError) as e:
-        logger.warning("Ovoz matnga aylanmadi: %r", e)
+    except (KeyError, IndexError):  # masalan, xavfsizlik filtri javob bermadi
+        logger.warning("%s: javobda matn yo'q", model)
         return None
 
     text = " ".join(part.get("text", "") for part in parts if not part.get("thought"))
