@@ -5,7 +5,7 @@ from html import escape
 from zoneinfo import ZoneInfo
 
 from aiogram import F, Router
-from aiogram.filters import CommandObject, Command, StateFilter
+from aiogram.filters import Command, CommandObject, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,11 +25,13 @@ from bot.keyboards.reply import BTN_NEW
 from bot.services.parser import BadDateError, parse_task, parse_time, parse_when
 from bot.states import NewTask
 from bot.utils import recurrence
+from bot.utils.assign import extract_username, is_assigned, mention, person
 from bot.utils.formatting import task_card_text
 from bot.utils.telegram import safe_edit
-from bot.utils.timeutils import fmt_date, fmt_dt, local_now, to_utc
+from bot.utils.timeutils import fmt_date, fmt_dt, local_now, to_local, to_utc
 
 router = Router(name="new_task")
+GROUP_TYPES = {"group", "supergroup"}
 
 MAX_TITLE_LEN = 200
 TIME_PRESETS = [(8, 0), (9, 0), (10, 0), (12, 0), (14, 0), (16, 0), (18, 0), (20, 0)]
@@ -135,11 +137,14 @@ async def set_time(message: Message, state: FSMContext, user: User, hour: int, m
 @router.message(F.text.in_(BTN_NEW))
 @router.message(Command("new"))
 async def start_new(
-    message: Message, state: FSMContext, user: User, command: CommandObject | None = None
+    message: Message, state: FSMContext, session: AsyncSession, user: User, command: CommandObject | None = None
 ) -> None:
     await state.clear()
-    if command is not None and command.args:  # "/new Majlis ertaga 10:00" (guruhda asosiy usul)
-        await quick_add(message, state, user, command.args)
+    text = (command.args or "") if command else ""
+    if message.chat.type in GROUP_TYPES:
+        text = await _take_assignee(message, state, session, text)
+    if text.strip():  # "/new Majlis ertaga 10:00" (guruhda asosiy usul)
+        await quick_add(message, state, user, text)
         return
     await state.set_state(NewTask.title)
     await message.answer(
@@ -304,6 +309,23 @@ async def choose_repeat(call: CallbackQuery, callback_data: RepeatCb, state: FSM
     await call.answer()
 
 
+async def _take_assignee(message: Message, state: FSMContext, session: AsyncSession, text: str) -> str:
+    """Guruhda kimga topshirilganini aniqlaydi: "@Vali" yoki o'sha odamning xabariga javob.
+
+    Qolgan matnni qaytaradi.
+    """
+    me = await message.bot.me()
+    text, username = extract_username(text, me.username)
+    assignee = None
+    if username:
+        known = await repo.find_user_by_username(session, username)
+        assignee = {"id": known.id if known else None, "username": username, "name": known.full_name if known else username}
+    elif (reply := message.reply_to_message) and reply.from_user and not reply.from_user.is_bot:
+        assignee = person(reply.from_user)
+    await state.update_data(assignee=assignee, creator_id=message.from_user.id)
+    return text
+
+
 def _valid_offsets(offsets: list[int], due: datetime, repeat: str, now: datetime) -> list[int]:
     """O'tib ketgan eslatmalarni tashlaydi (takrorlanuvchi ishda ular keyingi safar ishlaydi)."""
     return [m for m in offsets if repeat or due - timedelta(minutes=m) > now]
@@ -349,7 +371,10 @@ async def save_task(call: CallbackQuery, state: FSMContext, session: AsyncSessio
         tasks = []
         for due in dues:
             offsets = _valid_offsets(selected, due, repeat, now) or [0]
-            created = await repo.create_task(session, user.id, data["title"], to_utc(due), offsets, nag, repeat)
+            created = await repo.create_task(
+                session, user.id, data["title"], to_utc(due), offsets, nag, repeat,
+                assignee=data.get("assignee"), creator_id=data.get("creator_id"),
+            )
             # Karta matni foydalanuvchi sozlamasiga qaraydi, yangi obyektda bu bog'lanish hali yuklanmagan
             tasks.append(await repo.get_task(session, user.id, created.id))
         header = t("task_saved") if len(tasks) == 1 else t("tasks_saved", n=len(tasks))
@@ -362,7 +387,12 @@ async def save_task(call: CallbackQuery, state: FSMContext, session: AsyncSessio
     )
     await call.answer(t("saved"))
 
-    if not edit_task_id and user.sound_tips_left > 0:
+    if not edit_task_id and is_assigned(tasks[0]):  # tahrirlangan xabar bildirishnoma bermaydi: alohida xabar
+        await call.message.answer(t(
+            "assigned_notice", who=mention(tasks[0]), title=escape(tasks[0].title),
+            when=fmt_dt(to_local(tasks[0].due_at, user.timezone)),
+        ))
+    if not edit_task_id and user.sound_tips_left > 0 and user.id > 0:
         offer_voice = not user.voice
         await call.message.answer(
             f"{t('tip_start')}\n\n" + (f"{t('tip_voice')}\n" if offer_voice else "") + t("tip_sound"),

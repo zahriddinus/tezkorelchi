@@ -11,9 +11,11 @@ import contextlib
 import logging
 import time
 from datetime import datetime, timedelta
+from html import escape
 
 from aiogram import Bot
 from aiogram.exceptions import (
+    TelegramAPIError,
     TelegramBadRequest,
     TelegramForbiddenError,
     TelegramNetworkError,
@@ -21,15 +23,15 @@ from aiogram.exceptions import (
     TelegramServerError,
 )
 from aiogram.types import BufferedInputFile, InlineKeyboardMarkup, Message
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from bot.db import repo
-from bot.db.models import Reminder
-from bot.i18n import set_lang
+from bot.db.models import Reminder, Task, User
+from bot.i18n import set_lang, t_in
 from bot.keyboards.inline import reminder_kb
 from bot.services.tts import speak_task
 from bot.utils.formatting import reminder_message_text
-from bot.utils.timeutils import utcnow
+from bot.utils.timeutils import to_local, utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -150,8 +152,25 @@ async def send_due_reminders(bot: Bot, sessionmaker: async_sessionmaker) -> None
             await repo.set_reminder_message(session, task.id, message.message_id)
             if task.reminder_message_id:
                 await _remove_old_message(bot, task.user_id, task.reminder_message_id)
+            if task.user_id < 0 and task.assignee_id and reminder.offset_minutes == 0 and reminder.attempt == 0:
+                await _notify_assignee(bot, session, task)
 
             await asyncio.sleep(0.05)  # Telegram limitlaridan oshmaslik uchun
+
+
+async def _notify_assignee(bot: Bot, session: AsyncSession, task: Task) -> None:
+    """Guruhdagi ish vaqti keldi: mas'ulga shaxsiy chatda ham aytamiz (botdan foydalansa)."""
+    person = await session.get(User, task.assignee_id)
+    if person is None:
+        return
+    text = t_in(
+        person.language, "assigned_dm", group=escape(task.user.full_name), title=escape(task.title),
+        when=f"{to_local(task.due_at, person.timezone):%H:%M}",
+    )
+    try:
+        await bot.send_message(person.id, text)
+    except TelegramAPIError:
+        logger.info("Mas'ulga shaxsiy eslatma ketmadi: %s", person.id)
 
 
 async def roll_over_tasks(sessionmaker: async_sessionmaker) -> None:

@@ -5,6 +5,7 @@ from html import escape
 from bot.db.models import Reminder, Task
 from bot.i18n import t
 from bot.utils import recurrence
+from bot.utils.assign import is_assigned, mention
 from bot.utils.timeutils import fmt_dt, human_offset, to_local, utcnow
 
 
@@ -21,9 +22,12 @@ def reminder_label(offset: int | None, attempt: int = 0) -> str:
 def task_card_text(task: Task, tz: str) -> str:
     due = to_local(task.due_at, tz)
     mark = t("overdue_mark") + "\n" if task.due_at <= utcnow() else ""
-    lines = [f"📌 <b>{escape(task.title)}</b>", f"🕑 {fmt_dt(due)}", mark]
+    lines = [f"📌 <b>{escape(task.title)}</b>", f"🕑 {fmt_dt(due)}"]
     if task.recurrence:
-        lines.insert(2, f"🔄 {recurrence.label(task.recurrence)}")
+        lines.append(f"🔄 {recurrence.label(task.recurrence)}")
+    if is_assigned(task):
+        lines.append(t("assignee_line", who=mention(task)))
+    lines.append(mark)
 
     pending = [r for r in task.reminders if not r.sent]
     if pending:
@@ -42,6 +46,8 @@ def reminder_message_text(reminder: Reminder, tz: str, is_last: bool = False) ->
 
     if task.recurrence:
         body += f"\n🔄 {recurrence.label(task.recurrence)}"
+    if is_assigned(task):
+        body += "\n" + t("assignee_line", who=mention(task))
 
     if reminder.attempt > 0:
         header = t("remind_last") if is_last else t("remind_again", n=reminder.attempt + 1)

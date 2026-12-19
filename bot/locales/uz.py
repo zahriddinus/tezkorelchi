@@ -383,6 +383,7 @@ TEXTS = {
     "group_welcome": (
         "👋 Salom! Men shu guruhning umumiy ishlarini eslatib turaman.\n\n"
         "➕ Ish qo'shish: <code>/new Majlis ertaga 10:00</code>\n"
+        "👤 Odamga topshirish: <code>/new @Vali Hisobot juma 17:00</code> yoki uning xabariga javob qilib /new\n"
         "📋 Ishlar ro'yxati: /tasks, bugungilari: /today\n"
         "↩️ Eslatmaga javob qilib yangi vaqt yozsangiz, ish o'sha vaqtga ko'chadi.\n"
         "⚙️ Til, vaqt zonasi va xulosalar: /settings\n\n"
@@ -395,6 +396,11 @@ TEXTS = {
     "weekly_great": "👏 Ajoyib hafta! Shunday davom eting.",
     "weekly_good": "💪 Yaxshi natija! Keyingi hafta yanada yaxshi bo'ladi.",
     "weekly_keep": "🙂 Hech qisi yo'q, yangi hafta yangi imkoniyat. Rejani kichikroq qilib ko'ring.",
+    "assignee_line": "👤 Mas'ul: {who}",
+    "assigned_notice": "📌 {who}, sizga yangi ish topshirildi:\n<b>{title}</b>\n🕑 {when}",
+    "assigned_only": "Bu ish {who} zimmasida. Uni faqat o'zi yoki ishni bergan odam o'zgartira oladi.",
+    "done_by": "👤 Bajardi: {who}",
+    "assigned_dm": "⏰ <b>{group}</b> guruhidagi ishingiz vaqti keldi:\n\n📌 <b>{title}</b>\n🕑 {when}",
     "share_title": "📨 Botni yuborish",
     "btn_open_bot": "▶️ Botni ochish",
     "short_description": (  # 120 belgigacha

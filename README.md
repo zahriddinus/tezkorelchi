@@ -88,6 +88,8 @@ bot/
   `/start t_<kalit>` havolasi bilan ishni o'ziga nusxalaydi (`tasks.share_token`).
 - **Guruh:** guruhdagi ishlar va sozlamalar guruhniki (`users` jadvalida manfiy ID). Guruhda faqat buyruqlar
   (`/new Majlis ertaga 10:00`), tugmalar va bot xabariga javoblar ishlaydi; oddiy suhbatga bot aralashmaydi.
+- **Ishni odamga topshirish** (`utils/assign.py`): guruhda `/new @Vali ...` yoki odamning xabariga javob qilib `/new ...`.
+  Eslatmada mas'ul belgilanadi, ✅/🗑/✏️ ni faqat u yoki topshirgan odam bosa oladi, aynan vaqtida mas'ulga shaxsan ham yoziladi.
 - **Fikr:** `/fikr` (ru/en: `/feedback`) matni adminga yuboriladi.
 - **Bitta ish, bitta xabar:** yangi eslatma kelganda o'sha ishning eski eslatmasi chatdan o'chiriladi.
 - **O'chirilgan ish** bir kun davomida `deleted` holatida turadi va ↩️ bilan qaytariladi, keyin butunlay o'chadi.

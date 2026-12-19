@@ -40,7 +40,10 @@ def digest_time(user: User, kind: str) -> tuple[int, int]:
 async def get_or_create_user(session: AsyncSession, tg_user: TgUser, default_tz: str) -> User:
     user = await session.get(User, tg_user.id)
     if user is None:
-        user = User(id=tg_user.id, full_name=tg_user.full_name, timezone=default_tz, language=detect_lang(tg_user.language_code))
+        user = User(
+            id=tg_user.id, full_name=tg_user.full_name, username=tg_user.username,
+            timezone=default_tz, language=detect_lang(tg_user.language_code),
+        )
         _apply_digest_time(user, "morning", *DEFAULT_DIGEST["morning"])
         _apply_digest_time(user, "evening", *DEFAULT_DIGEST["evening"])
         session.add(user)
@@ -49,8 +52,8 @@ async def get_or_create_user(session: AsyncSession, tg_user: TgUser, default_tz:
         except IntegrityError:  # yangi odam tugmani ikki marta tez bosgan: boshqa so'rov yaratib ulgurgan
             await session.rollback()
             user = await session.get_one(User, tg_user.id)
-    elif user.full_name != tg_user.full_name:
-        user.full_name = tg_user.full_name
+    elif (user.full_name, user.username) != (tg_user.full_name, tg_user.username):
+        user.full_name, user.username = tg_user.full_name, tg_user.username
         await session.commit()
     return user
 
@@ -157,10 +160,16 @@ async def create_task(
     offsets: list[int],
     nag: bool = True,
     recurrence: str = "",
+    assignee: dict | None = None,
+    creator_id: int | None = None,
 ) -> Task:
+    """assignee: {"id", "username", "name"} (guruhda ish topshirilganda)."""
+    assignee = assignee or {}
     task = Task(
         user_id=user_id, title=title, due_at=due_at, status=TaskStatus.ACTIVE, nag=nag,
         recurrence=recurrence, offsets=_pack_offsets(offsets),
+        assignee_id=assignee.get("id"), assignee_username=assignee.get("username"),
+        assignee_name=assignee.get("name"), creator_id=creator_id,
     )
     task.reminders = _build_reminders(due_at, offsets, recurrence)
     session.add(task)
@@ -215,6 +224,18 @@ async def has_same_task(session: AsyncSession, user_id: int, title: str, due_at:
         )
     )
     return result.scalar_one() > 0
+
+
+async def find_user_by_username(session: AsyncSession, username: str) -> User | None:
+    result = await session.execute(
+        select(User).where(User.id > 0, func.lower(User.username) == username.lower())
+    )
+    return result.scalars().first()
+
+
+async def set_assignee_id(session: AsyncSession, task: Task, user_id: int) -> None:
+    task.assignee_id = user_id
+    await session.commit()
 
 
 async def bump_counter(session: AsyncSession, name: str, day: str) -> int:

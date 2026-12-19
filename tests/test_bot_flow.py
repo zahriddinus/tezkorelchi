@@ -69,9 +69,9 @@ class App:
         self.chat = CHAT
         self.updates = itertools.count(1)
 
-    def act_as(self, user_id: int, name: str = "Vali", chat: Chat | None = None) -> None:
+    def act_as(self, user_id: int, name: str = "Vali", chat: Chat | None = None, username: str | None = None) -> None:
         """Boshqa odam (yoki guruh) nomidan yozish."""
-        self.user = User(id=user_id, is_bot=False, first_name=name, language_code="uz")
+        self.user = User(id=user_id, is_bot=False, first_name=name, language_code="uz", username=username)
         self.chat = chat or Chat(id=user_id, type="private")
 
     @property
@@ -713,3 +713,106 @@ def test_voice_usage_alerts_admin(tmp_path):
         assert "tugadi" in to_admin[1]
 
     run(scenario, tmp_path)
+
+
+# ---------- Guruhda ishni odamga topshirish ----------
+
+def _alerts(app) -> list[str]:
+    return [c.text for c in app.calls if isinstance(c, AnswerCallbackQuery) and c.show_alert]
+
+
+async def _remind_exact(app, task_id: int) -> list:
+    """Faqat "aynan vaqtida" eslatmasini hozir yuboradi."""
+    async with app.sessions() as session:
+        await session.execute(update(Reminder).where(Reminder.task_id == task_id).values(remind_at=utcnow() + timedelta(days=9)))
+        await session.execute(
+            update(Reminder).where(Reminder.task_id == task_id, Reminder.offset_minutes == 0)
+            .values(remind_at=utcnow() - timedelta(seconds=1))
+        )
+        await session.commit()
+    app.calls.clear()
+    await scheduler.send_due_reminders(app.bot, app.sessions)
+    return [c for c in app.calls if isinstance(c, (SendMessage, SendVoice))]
+
+
+def test_assign_by_username_in_group(tmp_path):
+    async def scenario(app):
+        app.act_as(USER_ID, "Ali", GROUP)
+        await app.say("/new @vali_uz Hisobot ertaga 17:00")
+        await app.press("offsets_save")
+        [task] = await app.tasks()
+        assert (task.title, task.assignee_username, task.assignee_id, task.creator_id) == ("Hisobot", "vali_uz", None, USER_ID)
+        notice = [c.text for c in app.calls if isinstance(c, SendMessage)]
+        assert any("@vali_uz" in text and "topshirildi" in text for text in notice)
+
+        sent = await _remind_exact(app, task.id)
+        assert any("Mas'ul: @vali_uz" in (getattr(c, "text", None) or c.caption) for c in sent)
+
+        await app.say("/tasks")
+        assert "👤 vali_uz" in app.text and "@vali_uz" not in app.text  # ro'yxatda belgilanmaydi
+
+        app.act_as(555, "Sardor", GROUP, username="sardor")
+        for action in ("done", "delete"):
+            await app.press(f"task:{action}:{task.id}")
+            assert any("zimmasida" in a for a in _alerts(app))
+        await app.press(f"edit:menu:{task.id}")
+        assert any("zimmasida" in a for a in _alerts(app))
+        assert (await app.tasks())[0].status == TaskStatus.ACTIVE
+
+        app.act_as(888, "Vali", GROUP, username="Vali_UZ")  # katta-kichik harf farqi muhim emas
+        await app.press(f"task:done:{task.id}")
+        [task] = await app.tasks()
+        assert task.status == TaskStatus.DONE and task.assignee_id == 888
+        assert "Bajardi: Vali" in app.text
+
+    run(scenario, tmp_path)
+
+
+def test_assign_by_reply_and_private_reminder(tmp_path):
+    async def scenario(app):
+        app.act_as(888, "Vali", username="vali_uz")
+        await app.say("/start")  # Vali botdan shaxsan foydalanadi
+
+        app.act_as(USER_ID, "Ali", GROUP)
+        vali = User(id=888, is_bot=False, first_name="Vali")
+        replied = Message(message_id=7, date=datetime.now(UTC), chat=GROUP, from_user=vali, text="Men qilaman")
+        await app.send(text="/new Hisobot ertaga 17:00", reply_to_message=replied)
+        await app.press("offsets_save")
+        [task] = await app.tasks()
+        assert (task.assignee_id, task.assignee_name) == (888, "Vali")
+
+        sent = await _remind_exact(app, task.id)
+        assert {c.chat_id for c in sent} == {GROUP.id, 888}  # guruhga va mas'ulga shaxsan
+        private = [c for c in app.calls if isinstance(c, SendMessage) and c.chat_id == 888]
+        assert len(private) == 1 and "Oila" in private[0].text and "Hisobot" in private[0].text
+
+        await app.press(f"task:done:{task.id}")  # ishni bergan Ali ham yopa oladi
+        assert (await app.tasks())[0].status == TaskStatus.DONE
+
+    run(scenario, tmp_path)
+
+
+def test_assign_known_user_by_username(tmp_path):
+    async def scenario(app):
+        app.act_as(888, "Vali", username="vali_uz")
+        await app.say("/start")
+        app.act_as(USER_ID, "Ali", GROUP)
+        await app.say("/new @vali_uz")  # faqat odam: keyin nomini so'raydi
+        await app.send(text="Hisobot ertaga 17:00", reply_to_message=_reply_to(1000))
+        await app.press("offsets_save")
+        [task] = await app.tasks()
+        assert (task.title, task.assignee_id, task.assignee_name) == ("Hisobot", 888, "Vali")
+
+    run(scenario, tmp_path)
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("@Vali_uz Hisobot juma 17:00", ("Hisobot juma 17:00", "Vali_uz")),
+    ("Hisobot @Vali_uz juma", ("Hisobot juma", "Vali_uz")),
+    ("@tezkorelchi_bot Hisobot", ("@tezkorelchi_bot Hisobot", None)),
+    ("Xat yozish ali@mail.com ga", ("Xat yozish ali@mail.com ga", None)),
+    ("@ab qisqa", ("@ab qisqa", None)),
+])
+def test_extract_username(text, expected):
+    from bot.utils.assign import extract_username
+    assert extract_username(text, "tezkorelchi_bot") == expected

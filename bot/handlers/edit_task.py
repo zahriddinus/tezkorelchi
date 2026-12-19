@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bot.db import repo
 from bot.db.models import Task, TaskStatus, User
 from bot.handlers.new_task import MAX_TITLE_LEN, ask_date, ask_offsets
+from bot.handlers.tasks import allowed
 from bot.i18n import t
 from bot.keyboards.callbacks import EditCb
 from bot.keyboards.inline import edit_menu_kb, edit_title_kb, task_card_kb
@@ -47,6 +48,8 @@ async def edit_action(
     task = await repo.get_task(session, user.id, callback_data.task_id)
     if task is None or task.status != TaskStatus.ACTIVE:
         await call.answer(t("edit_impossible"), show_alert=True)
+        return
+    if not await allowed(call, session, task):
         return
 
     await state.clear()

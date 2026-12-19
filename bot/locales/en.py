@@ -392,6 +392,7 @@ TEXTS = {
     "group_welcome": (
         "👋 Hi! I'll remind this group about its shared tasks.\n\n"
         "➕ Add a task: <code>/new Meeting tomorrow at 10:00</code>\n"
+        "👤 Assign to someone: <code>/new @Vali Report on Friday at 17:00</code> or /new as a reply to their message\n"
         "📋 Task list: /tasks, for today: /today\n"
         "↩️ Reply to a reminder with a new time to move the task.\n"
         "⚙️ Language, time zone and summaries: /settings\n\n"
@@ -404,6 +405,11 @@ TEXTS = {
     "weekly_great": "👏 A great week! Keep it up.",
     "weekly_good": "💪 Good result! Next week will be even better.",
     "weekly_keep": "🙂 No worries, a new week is a new chance. Try planning a bit less.",
+    "assignee_line": "👤 Assigned to: {who}",
+    "assigned_notice": "📌 {who}, a new task has been assigned to you:\n<b>{title}</b>\n🕑 {when}",
+    "assigned_only": "This task is assigned to {who}. Only they or the person who assigned it can change it.",
+    "done_by": "👤 Done by: {who}",
+    "assigned_dm": "⏰ It's time for your task in <b>{group}</b>:\n\n📌 <b>{title}</b>\n🕑 {when}",
     "share_title": "📨 Send this bot",
     "btn_open_bot": "▶️ Open the bot",
     "short_description": (

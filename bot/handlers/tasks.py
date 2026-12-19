@@ -17,6 +17,7 @@ from bot.keyboards.callbacks import DoneCb, PageCb, TaskCb
 from bot.keyboards.inline import SNOOZES, due_stamp, restore_kb, task_card_kb, tasks_list_kb
 from bot.keyboards.reply import BTN_TASKS, BTN_TODAY
 from bot.services.parser import parse_when
+from bot.utils.assign import can_manage, is_assigned, plain_name
 from bot.utils.formatting import task_card_text
 from bot.utils.telegram import message_html, safe_edit
 from bot.utils.timeutils import fmt_dt, local_now, to_local, to_utc, utcnow
@@ -30,7 +31,23 @@ PAGE_SIZE = 8
 
 def _task_line(index: int, task: Task, tz: str) -> str:
     mark = "⚠️" if task.due_at <= utcnow() else "🔄" if task.recurrence else "📌"
-    return f"{index}. {mark} {escape(task.title)}\n      🕑 {fmt_dt(to_local(task.due_at, tz))}"
+    who = f" · 👤 {escape(plain_name(task))}" if is_assigned(task) else ""
+    return f"{index}. {mark} {escape(task.title)}\n      🕑 {fmt_dt(to_local(task.due_at, tz))}{who}"
+
+
+async def allowed(call: CallbackQuery, session: AsyncSession, task: Task) -> bool:
+    """Topshirilgan ishni boshqa a'zo yopmoqchi bo'lsa, tushuntirib rad etadi."""
+    if not can_manage(task, call.from_user):
+        await call.answer(t("assigned_only", who=plain_name(task)), show_alert=True)
+        return False
+    if is_assigned(task) and task.assignee_id is None and call.from_user.id != task.creator_id:
+        await repo.set_assignee_id(session, task, call.from_user.id)  # username bo'yicha tanildi
+    return True
+
+
+def _done_by(call: CallbackQuery, task: Task) -> str:
+    """Guruhda kim bajarganini yozamiz."""
+    return "\n" + t("done_by", who=escape(call.from_user.full_name)) if task.user_id < 0 else ""
 
 
 async def render_tasks_page(
@@ -101,7 +118,7 @@ async def _finish_occurrence(
     await safe_edit(
         call.message,
         f"{t('task_done')}\n\n📌 {escape(task.title)}\n"
-        + t("next_time", when=fmt_dt(to_local(task.due_at, user.timezone))),
+        + t("next_time", when=fmt_dt(to_local(task.due_at, user.timezone))) + _done_by(call, task),
     )
     await call.answer(t("well_done"))
 
@@ -111,11 +128,13 @@ async def recurring_done(call: CallbackQuery, callback_data: DoneCb, session: As
     task = await repo.get_task(session, user.id, callback_data.task_id)
     if task is None:
         await call.answer(t("task_not_found"), show_alert=True)
+    elif not await allowed(call, session, task):
+        return
     elif task.recurrence:
         await _finish_occurrence(call, session, user, task, callback_data.due)
     else:  # shu orada bir martalik qilib tahrirlangan
         await repo.mark_done(session, task)
-        await safe_edit(call.message, f"{t('task_done')}\n\n📌 <s>{escape(task.title)}</s>")
+        await safe_edit(call.message, f"{t('task_done')}\n\n📌 <s>{escape(task.title)}</s>{_done_by(call, task)}")
         await call.answer(t("well_done"))
 
 
@@ -140,6 +159,8 @@ async def task_action(call: CallbackQuery, callback_data: TaskCb, session: Async
         return
 
     title = escape(task.title)
+    if callback_data.action in {"done", "delete"} and not await allowed(call, session, task):
+        return
 
     match callback_data.action:
         case "view":
@@ -151,7 +172,7 @@ async def task_action(call: CallbackQuery, callback_data: TaskCb, session: Async
 
         case "done":
             await repo.mark_done(session, task)
-            await safe_edit(call.message, f"{t('task_done')}\n\n📌 <s>{title}</s>")
+            await safe_edit(call.message, f"{t('task_done')}\n\n📌 <s>{title}</s>{_done_by(call, task)}")
             await call.answer(t("well_done"))
 
         case "delete":

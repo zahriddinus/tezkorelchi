@@ -23,6 +23,7 @@ class User(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)  # Telegram ID
     full_name: Mapped[str] = mapped_column(String(255))
+    username: Mapped[str | None] = mapped_column(String(64), nullable=True)  # guruhda @Vali ni topish uchun
     timezone: Mapped[str] = mapped_column(String(64))
     language: Mapped[str] = mapped_column(String(8), default="uz")  # bot/i18n.py dagi til
     # Qat'iy rejim: javob bermaguncha har nag_interval daqiqada, nag_count martagacha takrorlash
@@ -63,6 +64,12 @@ class Task(Base):
     offsets: Mapped[str] = mapped_column(String(64), default="")  # "120,60,0": keyingi safar uchun
     # "📨 Ulashish" havolasidagi maxfiy kalit (birinchi ulashilganda yaratiladi)
     share_token: Mapped[str | None] = mapped_column(String(24), nullable=True, index=True)
+    # Guruhda: ish kimga topshirilgan va kim topshirgan. ID noma'lum bo'lsa (odam botga hali yozmagan),
+    # username bo'yicha taniladi va birinchi tugma bosganda ID yoziladi
+    assignee_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    assignee_username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    assignee_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    creator_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     user: Mapped[User] = relationship(lazy="joined")
