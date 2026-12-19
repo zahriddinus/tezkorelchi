@@ -68,7 +68,7 @@ TEXTS = {
         "/settings — til, vaqt zonasi, ovozlar, takrorlash, xulosalar\n"
         "/cancel — bekor qilish"
     ),
-    "cancelled": "❌ Bekor qilindi.",
+    "cancelled": "❌ Bekor qilindi.\n\n✍️ Yangi ishni pastdan yozing yoki ovozli xabar yuboring.",
     "stale_button": (
         "⌛ Bu tugma eskirgan (bot yangilangan bo'lishi mumkin).\n\n"
         "Qaytadan boshlang: ➕ Yangi ish yoki 📋 Ishlarim."

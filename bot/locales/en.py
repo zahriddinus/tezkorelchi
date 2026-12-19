@@ -68,7 +68,7 @@ TEXTS = {
         "/settings — language, time zone, sounds, repeats, summaries\n"
         "/cancel — cancel"
     ),
-    "cancelled": "❌ Cancelled.",
+    "cancelled": "❌ Cancelled.\n\n✍️ Type a new task below or send a voice message.",
     "stale_button": (
         "⌛ This button is out of date (the bot may have been updated).\n\n"
         "Please start again: ➕ New task or 📋 My tasks."
