@@ -22,6 +22,7 @@ from bot.keyboards.inline import (
     sound_tip_kb, task_card_kb, tasks_list_kb, time_kb,
 )
 from bot.keyboards.reply import BTN_NEW
+from bot.middlewares.db import GROUP_TYPES
 from bot.services.parser import BadDateError, parse_task, parse_time, parse_when
 from bot.states import NewTask
 from bot.utils import recurrence
@@ -31,7 +32,6 @@ from bot.utils.telegram import safe_edit
 from bot.utils.timeutils import fmt_date, fmt_dt, local_now, to_local, to_utc
 
 router = Router(name="new_task")
-GROUP_TYPES = {"group", "supergroup"}
 
 MAX_TITLE_LEN = 200
 TIME_PRESETS = [(8, 0), (9, 0), (10, 0), (12, 0), (14, 0), (16, 0), (18, 0), (20, 0)]

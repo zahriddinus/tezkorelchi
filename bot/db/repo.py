@@ -7,7 +7,7 @@ from aiogram.types import User as TgUser
 from sqlalchemy import ColumnElement, delete, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import noload
+from sqlalchemy.orm import raiseload
 
 from bot.db.models import Counter, Occurrence, Reminder, Task, TaskStatus, User
 from bot.i18n import detect_lang
@@ -275,7 +275,7 @@ async def list_active_tasks(
 ) -> list[Task]:
     result = await session.execute(
         select(Task)
-        .options(noload(Task.reminders))  # ro'yxatda eslatmalar ko'rsatilmaydi
+        .options(raiseload(Task.reminders))  # ro'yxatda eslatmalar kerak emas: yuklanmaydi
         .where(Task.user_id == user_id, Task.status == TaskStatus.ACTIVE)
         .order_by(Task.due_at)
         .limit(limit)
@@ -289,7 +289,7 @@ async def list_active_tasks_between(
 ) -> list[Task]:
     result = await session.execute(
         select(Task)
-        .options(noload(Task.reminders))
+        .options(raiseload(Task.reminders))
         .where(
             Task.user_id == user_id,
             Task.status == TaskStatus.ACTIVE,

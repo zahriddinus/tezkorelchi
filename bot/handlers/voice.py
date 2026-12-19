@@ -7,6 +7,7 @@ Ovoz noto'g'ri eshitilishi mumkin, shuning uchun "Eshitdim" xabari ostida ikkita
 
 import contextlib
 import re
+import weakref
 from contextvars import ContextVar
 from dataclasses import dataclass
 from html import escape
@@ -61,9 +62,13 @@ class _RecordSent(BaseRequestMiddleware):
         return result
 
 
+_recording: weakref.WeakSet = weakref.WeakSet()  # _RecordSent ulangan sessiyalar
+
+
 def _record_sent(bot: Bot) -> None:
-    if not any(isinstance(m, _RecordSent) for m in bot.session.middleware._middlewares):
+    if bot.session not in _recording:
         bot.session.middleware(_RecordSent())
+        _recording.add(bot.session)
 
 
 def _heard_kb(text: str) -> InlineKeyboardMarkup:

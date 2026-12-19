@@ -305,6 +305,10 @@ def _find_day(scan: _Scanner, today: date, weekdays: bool, lang: str) -> tuple[d
 
 # ---------- Vaqt ----------
 
+# Kun qismi aytilganda qaysi soatlar tushdan keyingi: "kechqurun 7" = 19:00, "soat 3" = 15:00
+_AFTERNOON_HOURS = {EVENING: range(4, 12), NIGHT: range(7, 12), DAYTIME: range(1, 7), "spoken": range(1, 7)}
+
+
 def _since_midnight(hour: int, minute: int, period: str | None, spoken: bool) -> timedelta | None:
     """Kun boshidan o'tgan vaqt. "Kechasi 12" = 24 soat, ya'ni ertasi kun boshi.
 
@@ -315,12 +319,7 @@ def _since_midnight(hour: int, minute: int, period: str | None, spoken: bool) ->
         hour = hour % 12 + (12 if period == PM else 0) if hour <= 12 else hour
     elif period in (EVENING, NIGHT) and hour == 12:
         hour = 24
-    elif (
-        (period == EVENING and 4 <= hour <= 11)
-        or (period == NIGHT and 7 <= hour <= 11)
-        or (period == DAYTIME and 1 <= hour <= 6)
-        or (period is None and spoken and 1 <= hour <= 6)
-    ):
+    elif hour in _AFTERNOON_HOURS.get(period if period or not spoken else "spoken", ()):
         hour += 12
     return timedelta(hours=hour, minutes=minute)
 
