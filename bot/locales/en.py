@@ -68,6 +68,7 @@ TEXTS = {
         "/today — today's tasks\n"
         "/settings — language, time zone, sounds, repeats, summaries\n"
         "/feedback — suggestions or problems\n"
+        "/share — share the bot with friends\n"
         "/cancel — cancel"
     ),
     "cancelled": "❌ Cancelled.\n\n✍️ Type a new task below or send a voice message.",
@@ -363,7 +364,7 @@ TEXTS = {
     # ---------- Telegram profili ----------
     "commands": {
         "new": "➕ New task", "tasks": "📋 My tasks", "today": "📅 Today's tasks",
-        "settings": "⚙️ Settings", "help": "📖 Help", "feedback": "💬 Send feedback", "cancel": "❌ Cancel",
+        "settings": "⚙️ Settings", "help": "📖 Help", "feedback": "💬 Send feedback", "share": "📨 Share the bot", "cancel": "❌ Cancel",
     },
     "task_moved": "✅ Moved: <b>{title}</b>\n🕑 {when}",
     "reply_not_understood": "I didn't get the time 🤔\nFor example: <code>tomorrow at 9:00</code> or <code>in 30 minutes</code>",
@@ -410,6 +411,9 @@ TEXTS = {
     "assigned_only": "This task is assigned to {who}. Only they or the person who assigned it can change it.",
     "done_by": "👤 Done by: {who}",
     "assigned_dm": "⏰ It's time for your task in <b>{group}</b>:\n\n📌 <b>{title}</b>\n🕑 {when}",
+    "share_bot_text": "📨 Send the bot to your friends: tap the button below and choose a chat.",
+    "btn_share_bot": "📨 Share with friends",
+    "share_bot_message": "⏰ A bot that reminds you of tasks on time. Write by text or voice, and it reminds you when it's time!",
     "share_title": "📨 Send this bot",
     "btn_open_bot": "▶️ Open the bot",
     "short_description": (

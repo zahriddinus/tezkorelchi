@@ -816,3 +816,17 @@ def test_assign_known_user_by_username(tmp_path):
 def test_extract_username(text, expected):
     from bot.utils.assign import extract_username
     assert extract_username(text, "tezkorelchi_bot") == expected
+
+
+def test_share_bot_opens_telegram_share_window(tmp_path):
+    from urllib.parse import parse_qs, urlparse
+
+    async def scenario(app):
+        await app.say("/share")
+        [button] = _inline_buttons(app)
+        url = urlparse(button.url)
+        assert (url.netloc, url.path) == ("t.me", "/share/url")
+        query = parse_qs(url.query)
+        assert query["url"] == ["https://t.me/tezkorelchi_bot"] and "eslatadi" in query["text"][0]
+
+    run(scenario, tmp_path)

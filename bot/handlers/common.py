@@ -3,6 +3,7 @@ import logging
 import re
 from datetime import timedelta
 from html import escape
+from urllib.parse import quote, urlencode
 
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramAPIError
@@ -123,6 +124,18 @@ async def cmd_help(message: Message, config: Config) -> None:
 async def added_to_group(event: ChatMemberUpdated) -> None:
     """Botni guruhga qo'shishdi: qanday ishlatishni aytamiz."""
     await event.answer(t("group_welcome"))
+
+
+@router.message(Command("share"))
+async def cmd_share(message: Message) -> None:
+    """Telegram'ning o'z "Ulashish" oynasi: chat tanlanadi, matn tayyor, oddiy jo'natish tugmasi bilan."""
+    me = await message.bot.me()
+    link = "https://t.me/share/url?" + urlencode(
+        {"url": f"https://t.me/{me.username}", "text": t("share_bot_message")}, quote_via=quote,
+    )
+    await message.answer(t("share_bot_text"), reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text=t("btn_share_bot"), url=link),
+    ]]))
 
 
 @router.message(Command("cancel"))

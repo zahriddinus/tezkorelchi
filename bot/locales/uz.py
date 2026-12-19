@@ -68,6 +68,7 @@ TEXTS = {
         "/today — bugungi ishlar\n"
         "/settings — til, vaqt zonasi, ovozlar, takrorlash, xulosalar\n"
         "/fikr — taklif yoki muammo yozish\n"
+        "/share — botni do'stlarga ulashish\n"
         "/cancel — bekor qilish"
     ),
     "cancelled": "❌ Bekor qilindi.\n\n✍️ Yangi ishni pastdan yozing yoki ovozli xabar yuboring.",
@@ -354,7 +355,7 @@ TEXTS = {
     # ---------- Telegram profili ----------
     "commands": {
         "new": "➕ Yangi ish", "tasks": "📋 Ishlarim", "today": "📅 Bugungi ishlar",
-        "settings": "⚙️ Sozlamalar", "help": "📖 Yordam", "fikr": "💬 Fikr bildirish", "cancel": "❌ Bekor qilish",
+        "settings": "⚙️ Sozlamalar", "help": "📖 Yordam", "fikr": "💬 Fikr bildirish", "share": "📨 Do'stlarga ulashish", "cancel": "❌ Bekor qilish",
     },
     "task_moved": "✅ Ko'chirildi: <b>{title}</b>\n🕑 {when}",
     "reply_not_understood": "Vaqtni tushunmadim 🤔\nMasalan: <code>ertaga 9:00</code> yoki <code>30 daqiqadan keyin</code>",
@@ -401,6 +402,9 @@ TEXTS = {
     "assigned_only": "Bu ish {who} zimmasida. Uni faqat o'zi yoki ishni bergan odam o'zgartira oladi.",
     "done_by": "👤 Bajardi: {who}",
     "assigned_dm": "⏰ <b>{group}</b> guruhidagi ishingiz vaqti keldi:\n\n📌 <b>{title}</b>\n🕑 {when}",
+    "share_bot_text": "📨 Botni do'stlaringizga yuboring: pastdagi tugmani bosing va chatni tanlang.",
+    "btn_share_bot": "📨 Do'stlarga ulashish",
+    "share_bot_message": "⏰ Ishlarni vaqtida eslatadigan bot. Matn yoki ovoz bilan yozasiz, vaqti kelganda o'zi eslatadi!",
     "share_title": "📨 Botni yuborish",
     "btn_open_bot": "▶️ Botni ochish",
     "short_description": (  # 120 belgigacha
