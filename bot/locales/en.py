@@ -369,6 +369,7 @@ TEXTS = {
         "⏰ A reminder bot, so you never forget your tasks.\n\n"
         "✍️ Just write: «See the doctor tomorrow at 14:30»\n"
         "🔄 Or: «Take medicine every day at 21:00»\n"
+        "🎤 No need to type: I understand voice messages too\n"
         "🔔 Reminders 2 hours, 1 hour and 15 minutes before, and on time\n"
         "✏️ Task list, editing and plans for today\n"
         "🌐 Uzbek, Russian, English\n\n"

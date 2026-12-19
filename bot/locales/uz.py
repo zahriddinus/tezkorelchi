@@ -360,6 +360,7 @@ TEXTS = {
         "⏰ Ishlaringizni unutmaslik uchun eslatma bot.\n\n"
         "✍️ Shunchaki yozing: «Doktorga borish ertaga 14:30»\n"
         "🔄 Yoki: «Dori ichish har kuni 21:00»\n"
+        "🎤 Yozish shart emas: ovozli xabar yuborsangiz ham tushunaman\n"
         "🔔 2 soat, 1 soat, 15 daqiqa oldin va aynan vaqtida eslataman\n"
         "✏️ Ishlarni tahrirlash, ro'yxat va bugungi rejalar\n"
         "🌐 O'zbekcha, ruscha, inglizcha\n\n"
