@@ -198,7 +198,7 @@ async def send_digests(bot: Bot, sessionmaker: async_sessionmaker, now: datetime
                     if text is None:
                         continue
                     try:
-                        await bot.send_message(user.id, text, reply_markup=digest_kb(kind))
+                        await bot.send_message(user.id, text, reply_markup=digest_kb(kind, (await bot.me()).username))
                     except TelegramForbiddenError:
                         logger.info("Foydalanuvchi %s botni bloklagan", user.id)
                     except (TelegramRetryAfter, TelegramNetworkError, TelegramServerError) as e:

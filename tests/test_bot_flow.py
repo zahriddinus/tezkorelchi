@@ -830,3 +830,25 @@ def test_share_bot_opens_telegram_share_window(tmp_path):
         assert query["url"] == ["https://t.me/tezkorelchi_bot"] and "eslatadi" in query["text"][0]
 
     run(scenario, tmp_path)
+
+
+def test_digest_has_share_button(tmp_path):
+    from bot.services import digest
+
+    async def scenario(app):
+        await app.new_task("Doktor")
+        local = to_local(utcnow(), TZ)
+        async with app.sessions() as session:
+            user = await session.get(DbUser, USER_ID)
+            for kind in ("morning", "evening"):
+                await repo.set_digest_time(session, user, kind, local.hour, local.minute)
+                await repo.set_digest_date(session, user, kind, "")  # vaqt o'zgarganda bugun yuborilgan deb belgilanadi
+        app.calls.clear()
+        await digest.send_digests(app.bot, app.sessions)
+        sent = [c for c in app.calls if isinstance(c, SendMessage)]
+        assert len(sent) == 2  # ertalabki va kechki
+        for message in sent:
+            last_row = message.reply_markup.inline_keyboard[-1]
+            assert last_row[0].url.startswith("https://t.me/share/url?") and "ulashish" in last_row[0].text
+
+    run(scenario, tmp_path)

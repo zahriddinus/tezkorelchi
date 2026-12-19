@@ -3,7 +3,6 @@ import logging
 import re
 from datetime import timedelta
 from html import escape
-from urllib.parse import quote, urlencode
 
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramAPIError
@@ -28,7 +27,7 @@ from bot.db.models import Task, User
 from bot.handlers.tasks import SHARE_PREFIX
 from bot.i18n import t, t_in
 from bot.keyboards.callbacks import CANCEL, NOOP, TRY_DEMO
-from bot.keyboards.inline import cancel_kb, lang_kb, task_card_kb, timezone_label
+from bot.keyboards.inline import cancel_kb, lang_kb, share_bot_btn, task_card_kb, timezone_label
 from bot.keyboards.reply import BTN_NEW, BTN_SETTINGS, BTN_TASKS, BTN_TODAY, main_menu
 from bot.middlewares.db import GROUP_TYPES
 from bot.utils import recurrence
@@ -130,12 +129,7 @@ async def added_to_group(event: ChatMemberUpdated) -> None:
 async def cmd_share(message: Message) -> None:
     """Telegram'ning o'z "Ulashish" oynasi: chat tanlanadi, matn tayyor, oddiy jo'natish tugmasi bilan."""
     me = await message.bot.me()
-    link = "https://t.me/share/url?" + urlencode(
-        {"url": f"https://t.me/{me.username}", "text": t("share_bot_message")}, quote_via=quote,
-    )
-    await message.answer(t("share_bot_text"), reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text=t("btn_share_bot"), url=link),
-    ]]))
+    await message.answer(t("share_bot_text"), reply_markup=InlineKeyboardMarkup(inline_keyboard=[[share_bot_btn(me.username)]]))
 
 
 @router.message(Command("cancel"))

@@ -1,5 +1,6 @@
 import calendar
 from datetime import date, UTC
+from urllib.parse import quote, urlencode
 
 from aiogram.types import InlineKeyboardButton as Btn
 from aiogram.types import InlineKeyboardMarkup
@@ -305,12 +306,23 @@ def digest_time_kb(kind: str) -> InlineKeyboardMarkup:
     return _kb([[Btn(text=t("btn_back"), callback_data=DigestMenuCb(kind=kind).pack())]])
 
 
-def digest_kb(kind: str) -> InlineKeyboardMarkup:
+def share_bot_btn(bot_username: str) -> Btn:
+    """Telegram'ning o'z "Ulashish" oynasi: chat tanlanadi, matn tayyor, oddiy jo'natish tugmasi bilan."""
+    link = "https://t.me/share/url?" + urlencode(
+        {"url": f"https://t.me/{bot_username}", "text": t("share_bot_message")}, quote_via=quote,
+    )
+    return Btn(text=t("btn_share_bot"), url=link)
+
+
+def digest_kb(kind: str, bot_username: str) -> InlineKeyboardMarkup:
     """Xulosa xabari ostidagi tugmalar."""
-    return _kb([[
-        Btn(text=t("menu_tasks"), callback_data=PageCb(page=0).pack()),
-        Btn(text=t("btn_digest_time"), callback_data=DigestMenuCb(kind=kind).pack()),
-    ]])
+    return _kb([
+        [
+            Btn(text=t("menu_tasks"), callback_data=PageCb(page=0).pack()),
+            Btn(text=t("btn_digest_time"), callback_data=DigestMenuCb(kind=kind).pack()),
+        ],
+        [share_bot_btn(bot_username)],
+    ])
 
 
 def voice_kb(user: User) -> InlineKeyboardMarkup:
