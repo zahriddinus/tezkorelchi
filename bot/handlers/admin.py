@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bot.config import Config
 from bot.db import repo
 from bot.db.models import User
+from bot.services import usage
 from bot.services.backup import send_backup
 from bot.utils.timeutils import local_now, to_utc
 
@@ -26,12 +27,13 @@ def setup_admin_filter(config: Config) -> None:
 
 
 @router.message(Command("stats"))
-async def cmd_stats(message: Message, session: AsyncSession, user: User) -> None:
+async def cmd_stats(message: Message, session: AsyncSession, user: User, config: Config) -> None:
     # "Bugun" va "hafta" adminning vaqt zonasi bo'yicha hisoblanadi
     now = local_now(user.timezone)
     day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     week_start = day_start - timedelta(days=day_start.weekday())  # dushanbadan
     s = await repo.get_stats(session, to_utc(day_start), to_utc(week_start))
+    voice = await repo.get_counter(session, "voice", usage.google_day())
 
     await message.answer(
         f"📊 <b>Statistika</b> <i>({now:%d.%m.%Y %H:%M})</i>\n\n"
@@ -39,7 +41,8 @@ async def cmd_stats(message: Message, session: AsyncSession, user: User) -> None
         f"   Jami: <b>{s['users_total']}</b>\n"
         f"   Bugun qo'shildi: {s['users_today']}\n"
         f"   Shu hafta: {s['users_week']}\n"
-        f"   Faol ishi borlar: {s['users_with_tasks']}\n\n"
+        f"   Faol ishi borlar: {s['users_with_tasks']}\n"
+        f"   Guruhlar: {s['groups']}\n\n"
         "📌 <b>Ishlar</b>\n"
         f"   Faol: <b>{s['tasks_active']}</b> (shundan vaqti o'tgan: {s['tasks_overdue']})\n"
         f"   Bajarilgan: {s['tasks_done']}\n"
@@ -47,7 +50,9 @@ async def cmd_stats(message: Message, session: AsyncSession, user: User) -> None
         f"   Shu hafta: {s['tasks_week']}\n\n"
         "🔔 <b>Eslatmalar</b>\n"
         f"   Bugun yuborildi: {s['reminders_sent_today']}\n"
-        f"   Navbatda: {s['reminders_pending']}"
+        f"   Navbatda: {s['reminders_pending']}\n\n"
+        "🎤 <b>Ovozli xabarlar</b> <i>(Google kuni)</i>\n"
+        f"   Bugun: {voice} / ~{config.gemini_daily_limit}"
     )
 
 

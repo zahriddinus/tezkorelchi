@@ -368,6 +368,33 @@ TEXTS = {
     "feedback_ask": "💬 Taklif, muammo yoki fikringizni bitta xabarda yozing. Men uni bot egasiga yetkazaman.",
     "feedback_thanks": "🙏 Rahmat! Fikringiz yetkazildi.",
     "feedback_failed": "😔 Hozir yuborib bo'lmadi. Birozdan keyin qayta urinib ko'ring.",
+    "btn_share": "📨 Ulashish",
+    "share_pick": "📨 <b>{title}</b>\n\nKimga eslatmoqchisiz? Pastdagi tugmani bosing va chatni tanlang. U odam bitta tugma bilan shu ishni o'z eslatmalariga qo'shadi.",
+    "btn_share_pick": "👤 Chatni tanlash",
+    "share_task_title": "📌 {title}",
+    "share_card_note": "👤 {name} sizga shu ishni eslatmoqchi. Pastdagi tugmani bossangiz, vaqti kelganda sizga ham eslataman.",
+    "btn_remind_me_too": "🔔 Menga ham eslatilsin",
+    "share_added": "✅ Eslatma qo'shildi. Vaqti kelganda sizga ham eslataman.",
+    "share_expired": "😔 Bu ish topilmadi: u bajarilgan yoki o'chirilgan.",
+    "share_own": "📌 Bu o'zingizning ishingiz, u allaqachon ro'yxatingizda bor.",
+    "share_passed": "⌛ Bu ishning vaqti o'tib ketgan.",
+    "share_already": "👌 Bu ish ro'yxatingizda allaqachon bor.",
+    "share_accepted": "🤝 <b>{name}</b> eslatmani qabul qildi: <b>{title}</b>",
+    "group_welcome": (
+        "👋 Salom! Men shu guruhning umumiy ishlarini eslatib turaman.\n\n"
+        "➕ Ish qo'shish: <code>/new Majlis ertaga 10:00</code>\n"
+        "📋 Ishlar ro'yxati: /tasks, bugungilari: /today\n"
+        "↩️ Eslatmaga javob qilib yangi vaqt yozsangiz, ish o'sha vaqtga ko'chadi.\n"
+        "⚙️ Til, vaqt zonasi va xulosalar: /settings\n\n"
+        "Bot savol bersa, uning xabariga javob (reply) qilib yozing."
+    ),
+    "weekly_title": "📅 <b>Haftalik hisobot</b>",
+    "weekly_done": "Bu hafta {total} ta ishdan {done} tasi bajarildi.",
+    "weekly_better": "📈 O'tgan haftadan {n}% yaxshiroq",
+    "weekly_worse": "📉 O'tgan haftadan {n}% pastroq",
+    "weekly_great": "👏 Ajoyib hafta! Shunday davom eting.",
+    "weekly_good": "💪 Yaxshi natija! Keyingi hafta yanada yaxshi bo'ladi.",
+    "weekly_keep": "🙂 Hech qisi yo'q, yangi hafta yangi imkoniyat. Rejani kichikroq qilib ko'ring.",
     "share_title": "📨 Botni yuborish",
     "btn_open_bot": "▶️ Botni ochish",
     "short_description": (  # 120 belgigacha

@@ -61,6 +61,8 @@ class Task(Base):
     # Takrorlanish qoidasi (utils/recurrence.py), bo'sh = bir martalik. due_at doim navbatdagi vaqt
     recurrence: Mapped[str] = mapped_column(String(32), default="")
     offsets: Mapped[str] = mapped_column(String(64), default="")  # "120,60,0": keyingi safar uchun
+    # "📨 Ulashish" havolasidagi maxfiy kalit (birinchi ulashilganda yaratiladi)
+    share_token: Mapped[str | None] = mapped_column(String(24), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     user: Mapped[User] = relationship(lazy="joined")
@@ -103,3 +105,13 @@ class Occurrence(Base):
     title: Mapped[str] = mapped_column(String(255))
     due_at: Mapped[datetime] = mapped_column(DateTime, index=True)  # UTC
     done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # None = bajarilmadi
+
+
+class Counter(Base):
+    """Kunlik hisoblagich, masalan, bugun nechta ovozli xabar matnga aylantirildi."""
+
+    __tablename__ = "counters"
+
+    name: Mapped[str] = mapped_column(String(32), primary_key=True)
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)  # YYYY-MM-DD
+    value: Mapped[int] = mapped_column(Integer, default=0)

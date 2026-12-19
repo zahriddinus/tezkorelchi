@@ -377,6 +377,33 @@ TEXTS = {
     "feedback_ask": "💬 Write your suggestion, problem or feedback in one message. I'll pass it to the bot's owner.",
     "feedback_thanks": "🙏 Thank you! Your feedback was delivered.",
     "feedback_failed": "😔 Couldn't send it right now. Please try again a bit later.",
+    "btn_share": "📨 Share",
+    "share_pick": "📨 <b>{title}</b>\n\nWho should be reminded? Tap the button below and choose a chat. That person can add the task to their reminders with one tap.",
+    "btn_share_pick": "👤 Choose a chat",
+    "share_task_title": "📌 {title}",
+    "share_card_note": "👤 {name} wants to remind you about this. Tap the button below and I'll remind you on time.",
+    "btn_remind_me_too": "🔔 Remind me too",
+    "share_added": "✅ Reminder added. I'll remind you on time.",
+    "share_expired": "😔 This task wasn't found: it was completed or deleted.",
+    "share_own": "📌 This is your own task, it's already in your list.",
+    "share_passed": "⌛ The time for this task has already passed.",
+    "share_already": "👌 This task is already in your list.",
+    "share_accepted": "🤝 <b>{name}</b> accepted the reminder: <b>{title}</b>",
+    "group_welcome": (
+        "👋 Hi! I'll remind this group about its shared tasks.\n\n"
+        "➕ Add a task: <code>/new Meeting tomorrow at 10:00</code>\n"
+        "📋 Task list: /tasks, for today: /today\n"
+        "↩️ Reply to a reminder with a new time to move the task.\n"
+        "⚙️ Language, time zone and summaries: /settings\n\n"
+        "When the bot asks a question, answer by replying to its message."
+    ),
+    "weekly_title": "📅 <b>Weekly report</b>",
+    "weekly_done": "This week you completed {done} of {total} tasks.",
+    "weekly_better": "📈 {n}% better than last week",
+    "weekly_worse": "📉 {n}% lower than last week",
+    "weekly_great": "👏 A great week! Keep it up.",
+    "weekly_good": "💪 Good result! Next week will be even better.",
+    "weekly_keep": "🙂 No worries, a new week is a new chance. Try planning a bit less.",
     "share_title": "📨 Send this bot",
     "btn_open_bot": "▶️ Open the bot",
     "short_description": (

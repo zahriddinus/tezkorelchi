@@ -14,6 +14,7 @@ class Config:
     gemini_api_key: str | None = None  # ovozli xabarni matnga aylantirish uchun (maxfiy), bo'lmasa o'chiq
     # Birinchisi band bo'lsa, keyingisi sinaladi. "lite" modellar tez va bepul tarifda kamroq band bo'ladi
     gemini_models: tuple[str, ...] = ("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.1-flash-lite")
+    gemini_daily_limit: int = 500  # bepul tarifdagi kunlik so'rovlar (bitta model), 80% da adminga xabar
 
     @property
     def sqlite_path(self) -> str | None:
@@ -42,4 +43,5 @@ def load_config() -> Config:
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip() or None,
         gemini_models=tuple(m.strip() for m in os.getenv("GEMINI_MODELS", "").split(",") if m.strip())
         or Config.gemini_models,
+        gemini_daily_limit=int(os.getenv("GEMINI_DAILY_LIMIT", "").strip() or Config.gemini_daily_limit),
     )

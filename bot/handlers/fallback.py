@@ -19,6 +19,8 @@ from bot.i18n import t
 logger = logging.getLogger(__name__)
 
 router = Router(name="fallback")
+# Guruhda tushunilmagan gapga javob yozib, suhbatga xalaqit bermaymiz
+router.message.filter(F.chat.type == "private")
 
 
 @router.callback_query()

@@ -26,6 +26,7 @@ NEW_COLUMNS = [
     ("tasks", "done_at", "DATETIME"),
     ("tasks", "deleted_at", "DATETIME"),
     ("tasks", "reminder_message_id", "INTEGER"),
+    ("tasks", "share_token", "VARCHAR(24)"),
     ("tasks", "nag", "BOOLEAN NOT NULL DEFAULT TRUE"),
     ("tasks", "recurrence", "VARCHAR(32) NOT NULL DEFAULT ''"),
     ("tasks", "offsets", "VARCHAR(64) NOT NULL DEFAULT ''"),

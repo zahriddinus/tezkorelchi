@@ -1,14 +1,17 @@
+import contextlib
 import logging
+import re
 from datetime import timedelta
 from html import escape
 
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramAPIError
-from aiogram.filters import Command, CommandObject, CommandStart
+from aiogram.filters import JOIN_TRANSITION, ChatMemberUpdatedFilter, Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (
     CallbackQuery,
+    ChatMemberUpdated,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     InlineQuery,
@@ -20,18 +23,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.config import Config
 from bot.db import repo
-from bot.db.models import User
-from bot.i18n import t
+from bot.db.models import Task, User
+from bot.handlers.tasks import SHARE_PREFIX
+from bot.i18n import t, t_in
 from bot.keyboards.callbacks import CANCEL, NOOP, TRY_DEMO
-from bot.keyboards.inline import cancel_kb, lang_kb, timezone_label
+from bot.keyboards.inline import cancel_kb, lang_kb, task_card_kb, timezone_label
 from bot.keyboards.reply import BTN_NEW, BTN_SETTINGS, BTN_TASKS, BTN_TODAY, main_menu
+from bot.middlewares.db import GROUP_TYPES
+from bot.utils import recurrence
+from bot.utils.formatting import task_card_text
 from bot.utils.telegram import safe_edit
-from bot.utils.timeutils import utcnow
+from bot.utils.timeutils import to_local, utcnow
 
 router = Router(name="common")
 logger = logging.getLogger(__name__)
 
 DEMO_DELAY = timedelta(minutes=1)
+NEW_USER_WINDOW = timedelta(minutes=1)
+SHARE_RE = re.compile(rf"{SHARE_PREFIX}(?P<token>[\w-]{{6,24}})")
 MENU_BUTTONS = BTN_NEW | BTN_TASKS | BTN_TODAY | BTN_SETTINGS
 
 
@@ -48,16 +57,72 @@ def start_text(name: str, user: User, config: Config) -> str:
     return "\n\n".join([welcome, help_text(config), t("privacy")])
 
 
+def _in_group(message: Message) -> bool:
+    return message.chat.type in GROUP_TYPES
+
+
+@router.message(CommandStart(deep_link=True, magic=F.args.startswith(SHARE_PREFIX)), F.chat.type == "private")
+async def start_shared(
+    message: Message, state: FSMContext, command: CommandObject, session: AsyncSession,
+    user: User, config: Config, bot: Bot,
+) -> None:
+    """Do'sti ulashgan ish: "🔔 Menga ham eslatilsin" bosilganda shu yerga keladi."""
+    await state.clear()
+    if utcnow() - user.created_at < NEW_USER_WINDOW:  # botga birinchi marta kirdi
+        await message.answer(start_text(message.from_user.first_name, user, config), reply_markup=main_menu())
+
+    task = await repo.get_task_by_token(session, command.args.removeprefix(SHARE_PREFIX))
+    now = utcnow()
+    if task is None:
+        await message.answer(t("share_expired"), reply_markup=main_menu())
+        return
+    if task.user_id == user.id:
+        await message.answer(t("share_own"), reply_markup=main_menu())
+        return
+    if not task.recurrence and task.due_at <= now:
+        await message.answer(t("share_passed"), reply_markup=main_menu())
+        return
+    if await repo.has_same_task(session, user.id, task.title, task.due_at):
+        await message.answer(t("share_already"), reply_markup=main_menu())
+        return
+
+    offsets = repo.task_offsets(task) or [0]
+    if not task.recurrence:
+        offsets = [m for m in offsets if task.due_at - timedelta(minutes=m) > now] or [0]
+    copy = await repo.create_task(
+        session, user.id, task.title, task.due_at, offsets, nag=task.nag, recurrence=task.recurrence
+    )
+    await message.answer(f"{t('share_added')}\n\n{task_card_text(copy, user.timezone)}", reply_markup=task_card_kb(copy))
+
+    owner = task.user
+    with contextlib.suppress(TelegramAPIError):  # egasi botni bloklagan bo'lishi mumkin
+        await bot.send_message(owner.id, t_in(
+            owner.language, "share_accepted", name=escape(message.from_user.full_name), title=escape(task.title),
+        ))
+
+
 @router.message(CommandStart())
 async def cmd_start(message: Message, state: FSMContext, user: User, config: Config) -> None:
     await state.clear()
+    if _in_group(message):
+        await message.answer(t("group_welcome"))
+        return
     await message.answer(start_text(message.from_user.first_name, user, config), reply_markup=main_menu())
     await message.answer("🌐 Til / Язык / Language", reply_markup=lang_kb(start=True, demo=True))
 
 
 @router.message(Command("help"))
 async def cmd_help(message: Message, config: Config) -> None:
+    if _in_group(message):
+        await message.answer(t("group_welcome"))
+        return
     await message.answer(help_text(config), reply_markup=main_menu())
+
+
+@router.my_chat_member(ChatMemberUpdatedFilter(JOIN_TRANSITION), F.chat.type.in_(GROUP_TYPES))
+async def added_to_group(event: ChatMemberUpdated) -> None:
+    """Botni guruhga qo'shishdi: qanday ishlatishni aytamiz."""
+    await event.answer(t("group_welcome"))
 
 
 @router.message(Command("cancel"))
@@ -121,16 +186,22 @@ async def cb_noop(call: CallbackQuery) -> None:
 
 
 @router.inline_query()
-async def inline_query(query: InlineQuery) -> None:
+async def inline_query(query: InlineQuery, session: AsyncSession) -> None:
     """Boshqa chatda "@bot" yozilsa: botni do'stga yuborish kartochkasi.
 
+    "📨 Ulashish" tugmasi "t_<kalit>" so'rovini yuboradi: unda o'sha ishning kartochkasi chiqadi.
     Botning o'z chatida "✏️ Tuzatib yozaman" tugmasi matnni yozish maydoniga qo'yadi,
     u yerda natija kerak emas: bo'sh javob, matn oddiy xabar bo'lib ketadi.
     """
+    me = await query.bot.me()
+    if match := SHARE_RE.fullmatch(query.query.strip()):
+        task = await repo.get_task_by_token(session, match["token"])
+        results = [] if task is None else [_shared_task_card(task, query.from_user.full_name, me.username)]
+        await query.answer(results, cache_time=0, is_personal=True)
+        return
     if query.chat_type == "sender" and query.query.strip():
         await query.answer([], cache_time=3600, is_personal=True)
         return
-    me = await query.bot.me()
     card = InlineQueryResultArticle(
         id="share",
         title=t("share_title"),
@@ -141,3 +212,24 @@ async def inline_query(query: InlineQuery) -> None:
         ]]),
     )
     await query.answer([card], cache_time=300, is_personal=True)
+
+
+def _shared_task_card(task: Task, sender: str, bot_username: str) -> InlineQueryResultArticle:
+    local = to_local(task.due_at, task.user.timezone)
+    when = f"{local:%d.%m.%Y, %H:%M}"
+    lines = [f"📌 <b>{escape(task.title)}</b>", f"🕑 {when}"]
+    if task.recurrence:
+        lines.append(f"🔄 {recurrence.label(task.recurrence)}")
+    lines += ["", t("share_card_note", name=escape(sender))]
+    return InlineQueryResultArticle(
+        id=f"task{task.id}",
+        title=t("share_task_title", title=task.title),
+        description=when,
+        input_message_content=InputTextMessageContent(message_text="\n".join(lines), parse_mode="HTML"),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(
+                text=t("btn_remind_me_too"),
+                url=f"https://t.me/{bot_username}?start={SHARE_PREFIX}{task.share_token}",
+            ),
+        ]]),
+    )

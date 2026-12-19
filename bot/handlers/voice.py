@@ -18,13 +18,16 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
 from aiogram.utils.chat_action import ChatActionSender
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.config import Config
 from bot.i18n import t
-from bot.services import stt
+from bot.services import stt, usage
 from bot.utils.telegram import safe_edit
 
 router = Router(name="voice")
+# Guruhda bot hamma ovozli xabarni eshitib o'tirmaydi (bot admin bo'lsa, ularni ham oladi)
+router.message.filter(F.chat.type == "private")
 
 MAX_SECONDS = 60
 RETRY = "voice_retry"
@@ -104,7 +107,8 @@ async def _undo_voice(bot: Bot, chat_id: int, state: FSMContext, heard_id: int |
 
 @router.message(F.voice)
 async def voice_message(
-    message: Message, bot: Bot, dispatcher: Dispatcher, config: Config, state: FSMContext, event_update: Update
+    message: Message, bot: Bot, dispatcher: Dispatcher, config: Config, state: FSMContext, event_update: Update,
+    session: AsyncSession,
 ) -> None:
     if not config.gemini_api_key:
         await message.answer(t("voice_unsupported"))
@@ -116,6 +120,7 @@ async def voice_message(
     async with ChatActionSender.typing(chat_id=message.chat.id, bot=bot):
         audio = await bot.download(message.voice)
         text = await stt.transcribe(audio.read(), config.gemini_api_key, config.gemini_models)
+    await usage.track_voice(bot, session, config, stt.last_quota_exhausted)
     if text is None:
         await message.answer(t("voice_failed"))
         return

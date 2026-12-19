@@ -7,7 +7,7 @@ from html import escape
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.db import repo
@@ -20,6 +20,8 @@ from bot.services.parser import parse_when
 from bot.utils.formatting import task_card_text
 from bot.utils.telegram import message_html, safe_edit
 from bot.utils.timeutils import fmt_dt, local_now, to_local, to_utc, utcnow
+
+SHARE_PREFIX = "t_"  # inline so'rov va /start havolasida: t_<kalit>
 
 router = Router(name="tasks")
 
@@ -177,6 +179,16 @@ async def task_action(call: CallbackQuery, callback_data: TaskCb, session: Async
                 + t("snoozed", when=fmt_dt(to_local(remind_at, user.timezone))),
             )
             await call.answer(t("snoozed_alert"))
+
+        case "share":
+            token = await repo.ensure_share_token(session, task)
+            await call.message.answer(
+                t("share_pick", title=title),
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text=t("btn_share_pick"), switch_inline_query=f"{SHARE_PREFIX}{token}"),
+                ]]),
+            )
+            await call.answer()
 
         case _:
             await call.answer()

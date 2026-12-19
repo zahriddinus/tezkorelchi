@@ -5,7 +5,7 @@ from html import escape
 from zoneinfo import ZoneInfo
 
 from aiogram import F, Router
-from aiogram.filters import Command, StateFilter
+from aiogram.filters import CommandObject, Command, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -134,8 +134,13 @@ async def set_time(message: Message, state: FSMContext, user: User, hour: int, m
 
 @router.message(F.text.in_(BTN_NEW))
 @router.message(Command("new"))
-async def start_new(message: Message, state: FSMContext) -> None:
+async def start_new(
+    message: Message, state: FSMContext, user: User, command: CommandObject | None = None
+) -> None:
     await state.clear()
+    if command is not None and command.args:  # "/new Majlis ertaga 10:00" (guruhda asosiy usul)
+        await quick_add(message, state, user, command.args)
+        return
     await state.set_state(NewTask.title)
     await message.answer(
         t("ask_title"),
@@ -375,9 +380,14 @@ async def use_buttons_hint(message: Message) -> None:
 # Muhim: bu handler eng oxirida turishi kerak.
 
 @router.message(NewTask.title, F.text, ~F.text.startswith("/"))
-@router.message(StateFilter(None), F.text, ~F.text.startswith("/"))
+@router.message(StateFilter(None), F.text, ~F.text.startswith("/"), F.chat.type == "private")
 async def got_text(message: Message, state: FSMContext, user: User) -> None:
-    text = message.text.strip()
+    await quick_add(message, state, user, message.text)
+
+
+async def quick_add(message: Message, state: FSMContext, user: User, text: str) -> None:
+    """Bitta xabardan ish: "Doktorga borish ertaga 14:30"."""
+    text = text.strip()
     if len(text) > MAX_TITLE_LEN:
         await message.answer(t("too_long", limit=MAX_TITLE_LEN))
         return

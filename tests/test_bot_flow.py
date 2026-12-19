@@ -27,11 +27,12 @@ from bot.config import Config
 from bot.db import repo
 from bot.db.base import create_db, init_db
 from bot.db.models import Reminder, Task, TaskStatus
+from bot.db.models import User as DbUser
 from bot.handlers import get_root_router
 from bot.i18n import LOCALES, set_lang
 from bot.middlewares.db import DbMiddleware
 from bot.services import scheduler, stt, tts
-from bot.utils.timeutils import to_local, utcnow
+from bot.utils.timeutils import to_local, to_utc, utcnow
 
 USER_ID = 777
 TZ = "Asia/Tashkent"
@@ -65,7 +66,13 @@ class App:
     def __init__(self, dp: Dispatcher, bot: Bot, sessions, lang: str):
         self.dp, self.bot, self.sessions = dp, bot, sessions
         self.user = User(id=USER_ID, is_bot=False, first_name="Ali", language_code=lang)
+        self.chat = CHAT
         self.updates = itertools.count(1)
+
+    def act_as(self, user_id: int, name: str = "Vali", chat: Chat | None = None) -> None:
+        """Boshqa odam (yoki guruh) nomidan yozish."""
+        self.user = User(id=user_id, is_bot=False, first_name=name, language_code="uz")
+        self.chat = chat or Chat(id=user_id, type="private")
 
     @property
     def calls(self):
@@ -73,7 +80,7 @@ class App:
 
     async def send(self, **content):
         self.calls.clear()
-        message = Message(message_id=1, date=datetime.now(UTC), chat=CHAT, from_user=self.user, **content)
+        message = Message(message_id=1, date=datetime.now(UTC), chat=self.chat, from_user=self.user, **content)
         await self.dp.feed_update(self.bot, Update(update_id=next(self.updates), message=message))
 
     async def say(self, value: str):
@@ -84,7 +91,7 @@ class App:
 
     async def press(self, data: str, message_id: int = 50):
         self.calls.clear()
-        message = Message(message_id=message_id, date=datetime.now(UTC), chat=CHAT, text="x")
+        message = Message(message_id=message_id, date=datetime.now(UTC), chat=self.chat, text="x")
         call = CallbackQuery(id="1", from_user=self.user, chat_instance="1", data=data, message=message)
         await self.dp.feed_update(self.bot, Update(update_id=next(self.updates), callback_query=call))
 
@@ -419,6 +426,7 @@ def test_transcribe(monkeypatch, answers, expected, asked):
         monkeypatch.setattr(stt, "API_URL", f"http://127.0.0.1:{port}/{{model}}")
         try:
             assert await stt.transcribe(b"ogg", "key", ("a", "b", "c")) == expected
+            assert stt.last_quota_exhausted is all(status == 429 for status, _ in answers)
         finally:
             await runner.cleanup()
         assert (seen["key"], seen["paths"]) == ("key", asked)
@@ -535,5 +543,173 @@ def test_try_demo_creates_reminder_in_a_minute(tmp_path):
         assert "1 daqiqadan keyin" in app.text
         [sent] = await app.remind(task.id)
         assert "Birinchi eslatmam" in sent.text
+
+    run(scenario, tmp_path)
+
+
+# ---------- Boshqa odamga ulashish ----------
+
+def _inline_buttons(app):
+    return [b for c in app.calls if hasattr(getattr(c, "reply_markup", None), "inline_keyboard")
+            for row in c.reply_markup.inline_keyboard for b in row]
+
+
+async def _inline(app, query: str, chat_type: str = "private"):
+    app.calls.clear()
+    inline = InlineQuery(id="q", from_user=app.user, query=query, offset="", chat_type=chat_type)
+    await app.dp.feed_update(app.bot, Update(update_id=next(app.updates), inline_query=inline))
+    [answer] = [c for c in app.calls if isinstance(c, AnswerInlineQuery)]
+    return answer.results
+
+
+def test_share_task_with_friend(tmp_path):
+    async def scenario(app):
+        await app.say("Doktorga borish ertaga 14:30")
+        await app.press("offsets_save")
+        [task] = await app.tasks()
+        await app.press(f"task:view:{task.id}")
+        assert f"task:share:{task.id}" in app.buttons
+
+        await app.press(f"task:share:{task.id}")
+        [pick] = [b for b in _inline_buttons(app) if b.switch_inline_query]
+        query = pick.switch_inline_query
+        assert query.startswith("t_") and len(query) > 8
+
+        [card] = await _inline(app, query)
+        assert "Doktorga borish" in card.input_message_content.message_text
+        link = card.reply_markup.inline_keyboard[0][0].url
+        assert link.endswith(f"?start={query}")
+        assert await _inline(app, "t_yoqkalit123") == []
+
+        await app.say(f"/start {query}")  # egasi o'zi bossa
+        assert "o'zingizning" in app.text
+
+        app.act_as(888)
+        await app.say(f"/start {query}")
+        tasks = await app.tasks()
+        assert len(tasks) == 2
+        mine, friend = tasks
+        assert (friend.user_id, friend.title, friend.due_at, friend.offsets) == (888, mine.title, mine.due_at, mine.offsets)
+        assert "qo'shildi" in app.text
+        assert any(isinstance(c, SendMessage) and c.chat_id == USER_ID and "qabul qildi" in c.text for c in app.calls)
+
+        await app.say(f"/start {query}")  # ikkinchi marta qo'shilmaydi
+        assert len(await app.tasks()) == 2 and "allaqachon" in app.text
+
+    run(scenario, tmp_path)
+
+
+def test_share_link_of_finished_task(tmp_path):
+    async def scenario(app):
+        task_id = await app.new_task()
+        async with app.sessions() as session:
+            token = await repo.ensure_share_token(session, await repo.get_task(session, USER_ID, task_id))
+        app.act_as(888)
+        await app.say(f"/start t_{token}")  # vaqti o'tgan bir martalik ish
+        assert "o'tib ketgan" in app.text and len(await app.tasks()) == 1
+        await app.say("/start t_boshqakalit")
+        assert "topilmadi" in app.text
+
+    run(scenario, tmp_path)
+
+
+# ---------- Guruh ----------
+
+GROUP = Chat(id=-1001, type="supergroup", title="Oila")
+
+
+def test_group_tasks_belong_to_group(tmp_path, monkeypatch):
+    _fake_voice(monkeypatch, "Majlis ertaga 10:00")
+
+    async def scenario(app):
+        app.act_as(USER_ID, "Ali", GROUP)
+        await app.say("/start")
+        assert "guruh" in app.text
+        assert all(getattr(c, "reply_markup", None) is None for c in app.calls)  # pastki menyu yo'q
+
+        await app.say("Bugun ob-havo zo'r")  # oddiy suhbat: bot jim
+        await app.voice()
+        assert not app.calls
+
+        await app.say("/new Majlis ertaga 10:00")
+        assert "offsets_save" in app.buttons
+        app.act_as(888, "Vali", GROUP)  # boshqa a'zo
+        await app.say("/tasks")
+        app.act_as(USER_ID, "Ali", GROUP)
+        await app.press("offsets_save")
+        [task] = await app.tasks()
+        assert task.user_id == GROUP.id and task.title == "Majlis"
+
+        sent = await app.remind(task.id)
+        assert sent and all(c.chat_id == GROUP.id for c in sent)
+
+        app.act_as(888, "Vali", GROUP)
+        await app.say("/tasks")
+        assert "Majlis" in app.text
+
+    run(scenario, tmp_path, key="key")
+
+
+def test_bot_added_to_group_says_hello(tmp_path):
+    from aiogram.types import ChatMemberLeft, ChatMemberMember, ChatMemberUpdated
+
+    async def scenario(app):
+        app.calls.clear()
+        bot_user = User(id=1, is_bot=True, first_name="Bot")
+        event = ChatMemberUpdated(
+            chat=GROUP, from_user=app.user, date=datetime.now(UTC),
+            old_chat_member=ChatMemberLeft(user=bot_user), new_chat_member=ChatMemberMember(user=bot_user),
+        )
+        await app.dp.feed_update(app.bot, Update(update_id=next(app.updates), my_chat_member=event))
+        [hello] = [c for c in app.calls if isinstance(c, SendMessage)]
+        assert hello.chat_id == GROUP.id and "/new" in hello.text
+
+    run(scenario, tmp_path)
+
+
+# ---------- Haftalik hisobot ----------
+
+def test_weekly_report_on_sunday(tmp_path):
+    from bot.services import digest
+
+    async def scenario(app):
+        local = to_local(utcnow(), TZ)
+        sunday = (local + timedelta(days=(6 - local.weekday()) % 7 or 7)).replace(hour=21, minute=0, second=0, microsecond=0)
+        now = to_utc(sunday)
+        async with app.sessions() as session:
+            for i, done in enumerate([True, True, True, False]):
+                task = await repo.create_task(session, USER_ID, f"Ish {i}", now - timedelta(hours=i + 1), [0])
+                if done:
+                    await repo.mark_done(session, task)
+            await repo.create_task(session, USER_ID, "O'tgan hafta", now - timedelta(days=7, hours=1), [0])
+            user = await session.get(DbUser, USER_ID)
+
+            text = await digest.evening_with_week(session, user, now)
+            assert "Haftalik hisobot" in text and "5 ta ishdan 3 tasi" not in text
+            assert "4 ta ishdan 3 tasi" in text
+            assert "O'tgan haftadan 75% yaxshiroq" in text  # o'tgan hafta 0 / 1
+
+            saturday = now - timedelta(days=1)
+            assert "Haftalik" not in (await digest.evening_with_week(session, user, saturday) or "")
+
+    run(scenario, tmp_path)
+
+
+# ---------- Gemini limiti ----------
+
+def test_voice_usage_alerts_admin(tmp_path):
+    from bot.services import usage
+
+    async def scenario(app):
+        config = Config("1:A", "x", TZ, 999, gemini_api_key="key", gemini_daily_limit=5)
+        async with app.sessions() as session:
+            for _ in range(5):
+                await usage.track_voice(app.bot, session, config, quota_exhausted=False)
+            await usage.track_voice(app.bot, session, config, quota_exhausted=True)
+            await usage.track_voice(app.bot, session, config, quota_exhausted=True)
+        to_admin = [c.text for c in app.calls if isinstance(c, SendMessage) and c.chat_id == 999]
+        assert len(to_admin) == 2
+        assert "yaqinlashdik" in to_admin[0] and "Bugun 4 ta" in to_admin[0]
+        assert "tugadi" in to_admin[1]
 
     run(scenario, tmp_path)

@@ -172,7 +172,10 @@ def _delete_btn(task: Task) -> Btn:
 def task_card_kb(task: Task, back: bool = False) -> InlineKeyboardMarkup:
     task_id = task.id
     rows = [[_done_btn(task), _delete_btn(task)]]
-    rows.append([Btn(text=t("btn_edit"), callback_data=EditCb(field="menu", task_id=task_id).pack())])
+    rows.append([
+        Btn(text=t("btn_edit"), callback_data=EditCb(field="menu", task_id=task_id).pack()),
+        Btn(text=t("btn_share"), callback_data=TaskCb(action="share", task_id=task_id).pack()),
+    ])
     if back:
         rows.append([Btn(text=t("btn_to_list"), callback_data=PageCb(page=0).pack())])
     return _kb(rows)

@@ -139,7 +139,49 @@ async def evening_text(session: AsyncSession, user: User, now: datetime) -> str 
     return "\n".join(lines)
 
 
-TEXTS = {"morning": morning_text, "evening": evening_text}
+def _week_start(now: datetime, tz: str) -> datetime:
+    """Shu hafta dushanba 00:00 (UTC)."""
+    local = to_local(now, tz).replace(hour=0, minute=0, second=0, microsecond=0)
+    return to_utc(local - timedelta(days=local.weekday()))
+
+
+async def _week_score(
+    session: AsyncSession, user: User, start: datetime, end: datetime, now: datetime
+) -> tuple[int, int]:
+    """(bajarilgan, jami) shu oraliqqa rejalangan ishlar bo'yicha."""
+    results = await repo.list_day_results(session, user.id, start, end)
+    overdue = await repo.list_active_tasks_between(session, user.id, start, min(end, now))
+    done = sum(ok for _, _, ok in results)
+    return done, len(results) + len(overdue)
+
+
+async def weekly_text(session: AsyncSession, user: User, now: datetime) -> str | None:
+    """Yakshanba kechqurun: hafta natijasi va o'tgan hafta bilan solishtirish."""
+    start = _week_start(now, user.timezone)
+    done, total = await _week_score(session, user, start, start + timedelta(days=7), now)
+    if not total:
+        return None
+    percent = done * 100 // total
+    lines = [t("weekly_title"), _progress(done, total), t("weekly_done", done=done, total=total)]
+
+    prev_done, prev_total = await _week_score(session, user, start - timedelta(days=7), start, now)
+    if prev_total:
+        diff = percent - prev_done * 100 // prev_total
+        if diff:
+            lines.append(t("weekly_better" if diff > 0 else "weekly_worse", n=abs(diff)))
+    lines.append("\n" + t("weekly_great" if percent >= 90 else "weekly_good" if percent >= 60 else "weekly_keep"))
+    return "\n".join(lines)
+
+
+async def evening_with_week(session: AsyncSession, user: User, now: datetime) -> str | None:
+    """Yakshanba kuni kechki xulosaga haftalik hisobot qo'shiladi."""
+    parts = [await evening_text(session, user, now)]
+    if to_local(now, user.timezone).weekday() == 6:
+        parts.append(await weekly_text(session, user, now))
+    return "\n\n".join(p for p in parts if p) or None
+
+
+TEXTS = {"morning": morning_text, "evening": evening_with_week}
 
 
 async def send_digests(bot: Bot, sessionmaker: async_sessionmaker, now: datetime | None = None) -> None:

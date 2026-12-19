@@ -1,5 +1,6 @@
 """Baza bilan ishlaydigan barcha so'rovlar shu yerda."""
 
+import secrets
 from datetime import datetime, timedelta
 
 from aiogram.types import User as TgUser
@@ -8,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import noload
 
-from bot.db.models import Occurrence, Reminder, Task, TaskStatus, User
+from bot.db.models import Counter, Occurrence, Reminder, Task, TaskStatus, User
 from bot.i18n import detect_lang
 from bot.utils.recurrence import next_due_utc
 from bot.utils.timeutils import local_now, utcnow
@@ -191,6 +192,45 @@ async def update_task(
         task.reminders = _build_reminders(task.due_at, offsets, task.recurrence)
     await session.commit()
     return task
+
+
+async def ensure_share_token(session: AsyncSession, task: Task) -> str:
+    if not task.share_token:
+        task.share_token = secrets.token_urlsafe(9)
+        await session.commit()
+    return task.share_token
+
+
+async def get_task_by_token(session: AsyncSession, token: str) -> Task | None:
+    result = await session.execute(
+        select(Task).where(Task.share_token == token, Task.status == TaskStatus.ACTIVE)
+    )
+    return result.unique().scalars().first()
+
+
+async def has_same_task(session: AsyncSession, user_id: int, title: str, due_at: datetime) -> bool:
+    result = await session.execute(
+        select(func.count(Task.id)).where(
+            Task.user_id == user_id, Task.title == title, Task.due_at == due_at, Task.status == TaskStatus.ACTIVE
+        )
+    )
+    return result.scalar_one() > 0
+
+
+async def bump_counter(session: AsyncSession, name: str, day: str) -> int:
+    """Hisoblagichni bittaga oshiradi va yangi qiymatni qaytaradi."""
+    counter = await session.get(Counter, (name, day))
+    if counter is None:
+        counter = Counter(name=name, day=day, value=0)
+        session.add(counter)
+    counter.value += 1
+    await session.commit()
+    return counter.value
+
+
+async def get_counter(session: AsyncSession, name: str, day: str) -> int:
+    counter = await session.get(Counter, (name, day))
+    return counter.value if counter else 0
 
 
 async def get_task(session: AsyncSession, user_id: int, task_id: int) -> Task | None:
@@ -443,9 +483,10 @@ async def get_stats(session: AsyncSession, day_start: datetime, week_start: date
         return (await session.execute(stmt)).scalar_one()
 
     return {
-        "users_total": await count(select(func.count(User.id))),
-        "users_today": await count(select(func.count(User.id)).where(User.created_at >= day_start)),
-        "users_week": await count(select(func.count(User.id)).where(User.created_at >= week_start)),
+        "users_total": await count(select(func.count(User.id)).where(User.id > 0)),
+        "users_today": await count(select(func.count(User.id)).where(User.id > 0, User.created_at >= day_start)),
+        "users_week": await count(select(func.count(User.id)).where(User.id > 0, User.created_at >= week_start)),
+        "groups": await count(select(func.count(User.id)).where(User.id < 0)),  # guruh chatlari manfiy ID'li
         "users_with_tasks": await count(
             select(func.count(func.distinct(Task.user_id))).where(Task.status == TaskStatus.ACTIVE)
         ),

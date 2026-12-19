@@ -33,7 +33,7 @@ class OffsetCb(CallbackData, prefix="off"):
 
 
 class TaskCb(CallbackData, prefix="task"):
-    action: str  # view | done | delete | restore | snooze | snooze60 | snooze1440 | ack
+    action: str  # view | done | delete | restore | snooze | snooze60 | snooze1440 | ack | share
     task_id: int
 
 

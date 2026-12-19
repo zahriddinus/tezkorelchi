@@ -82,6 +82,13 @@ bot/
 - **Ish nomini o'qib berish** (standart holatda o'chiq): eslatma ovozli xabar bo'lib keladi (`services/tts.py`,
   `edge-tts`). Xizmat ishlamasa, eslatma oddiy matn bo'lib ketadi.
 - **Ovozli xabar** (`handlers/voice.py`, `services/stt.py`): `.env` da `GEMINI_API_KEY` bo'lsa ishlaydi.
+  Kunlik soni `counters` jadvalida sanaladi (`services/usage.py`): limitning 80% ida va limit tugaganda adminga xabar boradi.
+- **Haftalik hisobot:** yakshanba kungi kechki xulosaga qo'shiladi (bajarilgan / jami, o'tgan hafta bilan solishtirish).
+- **Ulashish:** ish kartochkasidagi 📨 tugmasi inline orqali `t_<kalit>` kartochkasini yuboradi, uni olgan odam
+  `/start t_<kalit>` havolasi bilan ishni o'ziga nusxalaydi (`tasks.share_token`).
+- **Guruh:** guruhdagi ishlar va sozlamalar guruhniki (`users` jadvalida manfiy ID). Guruhda faqat buyruqlar
+  (`/new Majlis ertaga 10:00`), tugmalar va bot xabariga javoblar ishlaydi; oddiy suhbatga bot aralashmaydi.
+- **Fikr:** `/fikr` (ru/en: `/feedback`) matni adminga yuboriladi.
 - **Bitta ish, bitta xabar:** yangi eslatma kelganda o'sha ishning eski eslatmasi chatdan o'chiriladi.
 - **O'chirilgan ish** bir kun davomida `deleted` holatida turadi va ↩️ bilan qaytariladi, keyin butunlay o'chadi.
 - Telegram vaqtincha ishlamasa, eslatma navbatda qoladi va keyingi tekshiruvda qayta yuboriladi.
