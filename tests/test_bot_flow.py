@@ -10,8 +10,16 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.base import BaseSession
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.methods import AnswerCallbackQuery, DeleteMessage, EditMessageText, SendMessage, SendVoice
-from aiogram.types import CallbackQuery, Chat, Message, PhotoSize, Update, User, Voice
+from aiogram.methods import (
+    AnswerCallbackQuery,
+    AnswerInlineQuery,
+    DeleteMessage,
+    EditMessageText,
+    GetMe,
+    SendMessage,
+    SendVoice,
+)
+from aiogram.types import CallbackQuery, Chat, InlineQuery, Message, PhotoSize, Update, User, Voice
 from aiohttp import web
 from sqlalchemy import select, text, update
 
@@ -44,6 +52,8 @@ class FakeTelegram(BaseSession):
 
     async def make_request(self, bot, method, timeout=None):
         self.calls.append(method)
+        if isinstance(method, GetMe):
+            return User(id=1, is_bot=True, first_name="Bot", username="tezkorelchi_bot")
         if isinstance(method, (SendMessage, SendVoice)):
             return Message(message_id=next(self.ids), date=datetime.now(UTC), chat=CHAT, text="x").as_(bot)
         return True
@@ -415,3 +425,24 @@ def test_transcribe(monkeypatch, answers, expected, asked):
         assert seen["json"]["contents"][0]["parts"][1]["inline_data"] == {"mime_type": "audio/ogg", "data": "b2dn"}
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(("chat_type", "query", "card"), [
+    ("private", "", True),     # boshqa odam bilan chatda "@bot": jo'natish tugmasi yo'qolmasin, kartochka chiqsin
+    ("group", "salom", True),
+    ("sender", "", True),
+    ("sender", "Obed ertaga 13:00", False),  # ✏️ Tuzatib yozaman: oddiy matn bo'lib ketadi
+])
+def test_inline_share_card(tmp_path, chat_type, query, card):
+    async def scenario(app):
+        app.calls.clear()
+        inline = InlineQuery(id="q", from_user=app.user, query=query, offset="", chat_type=chat_type)
+        await app.dp.feed_update(app.bot, Update(update_id=next(app.updates), inline_query=inline))
+        [answer] = [c for c in app.calls if isinstance(c, AnswerInlineQuery)]
+        assert bool(answer.results) is card
+        if card:
+            [result] = answer.results
+            assert "🎤" in result.input_message_content.message_text
+            assert result.reply_markup.inline_keyboard[0][0].url == "https://t.me/tezkorelchi_bot"
+
+    run(scenario, tmp_path)

@@ -352,6 +352,8 @@ TEXTS = {
         "new": "➕ Yangi ish", "tasks": "📋 Ishlarim", "today": "📅 Bugungi ishlar",
         "settings": "⚙️ Sozlamalar", "help": "📖 Yordam", "cancel": "❌ Bekor qilish",
     },
+    "share_title": "📨 Botni yuborish",
+    "btn_open_bot": "▶️ Botni ochish",
     "short_description": (  # 120 belgigacha
         "⏰ Ishlaringizni vaqtida eslatib turaman. "
         "Nima qilishni va qachonligini yozing, qolganini menga qo'yib bering!"

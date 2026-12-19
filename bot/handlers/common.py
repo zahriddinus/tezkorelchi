@@ -3,7 +3,15 @@ from html import escape
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, InlineQuery, Message
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    InlineQuery,
+    InlineQueryResultArticle,
+    InputTextMessageContent,
+    Message,
+)
 
 from bot.config import Config
 from bot.db.models import User
@@ -56,7 +64,23 @@ async def cb_noop(call: CallbackQuery) -> None:
 
 
 @router.inline_query()
-async def inline_noop(query: InlineQuery) -> None:
-    """'✏️ Eski nomni tahrirlash' tugmasi matnni yozish maydoniga qo'yadi.
-    Inline natija kerak emas, shuning uchun bo'sh javob qaytaramiz."""
-    await query.answer([], cache_time=3600, is_personal=True)
+async def inline_query(query: InlineQuery) -> None:
+    """Boshqa chatda "@bot" yozilsa: botni do'stga yuborish kartochkasi.
+
+    Botning o'z chatida "✏️ Tuzatib yozaman" tugmasi matnni yozish maydoniga qo'yadi,
+    u yerda natija kerak emas: bo'sh javob, matn oddiy xabar bo'lib ketadi.
+    """
+    if query.chat_type == "sender" and query.query.strip():
+        await query.answer([], cache_time=3600, is_personal=True)
+        return
+    me = await query.bot.me()
+    card = InlineQueryResultArticle(
+        id="share",
+        title=t("share_title"),
+        description=t("short_description"),
+        input_message_content=InputTextMessageContent(message_text=t("description"), parse_mode=None),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text=t("btn_open_bot"), url=f"https://t.me/{me.username}"),
+        ]]),
+    )
+    await query.answer([card], cache_time=300, is_personal=True)

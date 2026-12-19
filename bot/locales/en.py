@@ -361,6 +361,8 @@ TEXTS = {
         "new": "➕ New task", "tasks": "📋 My tasks", "today": "📅 Today's tasks",
         "settings": "⚙️ Settings", "help": "📖 Help", "cancel": "❌ Cancel",
     },
+    "share_title": "📨 Send this bot",
+    "btn_open_bot": "▶️ Open the bot",
     "short_description": (
         "⏰ I remind you about your tasks on time. "
         "Write what to do and when, and leave the rest to me!"
