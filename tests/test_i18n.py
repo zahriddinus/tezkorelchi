@@ -60,7 +60,7 @@ def test_telegram_limits(lang):
     assert len(texts["short_description"]) <= 120
     assert len(texts["description"]) <= 512
     assert len(texts["menu_placeholder"]) <= 64
-    for key in ("stale_button", "edit_impossible", "edit_passed", "task_not_found", "pick_offset_alert"):
+    for key in ("stale_button", "voice_retry_late", "edit_impossible", "edit_passed", "task_not_found", "pick_offset_alert"):
         assert len(texts[key]) <= 200  # tugma bosilganda chiqadigan oyna
     assert not any("—" in form for text in texts.values() if isinstance(text, (str, tuple)) for form in _forms(text)
                    if text != texts["help"])

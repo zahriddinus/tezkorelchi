@@ -10,7 +10,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.base import BaseSession
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.methods import AnswerCallbackQuery, DeleteMessage, SendMessage, SendVoice
+from aiogram.methods import AnswerCallbackQuery, DeleteMessage, EditMessageText, SendMessage, SendVoice
 from aiogram.types import CallbackQuery, Chat, Message, PhotoSize, Update, User, Voice
 from aiohttp import web
 from sqlalchemy import select, text, update
@@ -72,9 +72,9 @@ class App:
     async def voice(self, duration: int = 3):
         await self.send(voice=Voice(file_id="a", file_unique_id="b", duration=duration))
 
-    async def press(self, data: str):
+    async def press(self, data: str, message_id: int = 50):
         self.calls.clear()
-        message = Message(message_id=50, date=datetime.now(UTC), chat=CHAT, text="x")
+        message = Message(message_id=message_id, date=datetime.now(UTC), chat=CHAT, text="x")
         call = CallbackQuery(id="1", from_user=self.user, chat_instance="1", data=data, message=message)
         await self.dp.feed_update(self.bot, Update(update_id=next(self.updates), callback_query=call))
 
@@ -294,6 +294,72 @@ def test_voice_message(tmp_path, monkeypatch):
         assert "Qachon" in app.text  # "/stats" buyruq emas, ish nomi
         await app.voice(duration=61)
         assert "juda uzun" in app.text
+
+    run(scenario, tmp_path, key="key")
+
+
+def _sent_ids(app) -> list[int]:
+    return [c.message_id for c in app.calls if isinstance(c, DeleteMessage)]
+
+
+def test_voice_retry(tmp_path, monkeypatch):
+    """Noto'g'ri eshitildi: 🔄 bosilsa, qoralama o'chadi va bot ovozdan oldingi joyiga qaytadi."""
+    _fake_voice(monkeypatch, "Obidni ertaga 13:00", "Abetdan keyin ertaga 13:00", "Non olish", "Bozor", "Kitob")
+    sent = []
+
+    async def scenario(app):
+        original = app.bot.session.make_request
+
+        async def recording(bot, method, timeout=None):
+            result = await original(bot, method, timeout)
+            if isinstance(result, Message):
+                sent.append(result.message_id)
+            return result
+
+        app.bot.session.make_request = recording
+        await app.voice()
+        heard, *drafts = sent
+        assert app.buttons[0] == "voice_retry" and drafts
+
+        await app.press("voice_retry", heard)
+        assert _sent_ids(app) == drafts
+        assert any(isinstance(c, EditMessageText) and "qaytadan ayting" in c.text for c in app.calls)
+        await app.press("voice_retry", heard)  # ikkinchi marta: eskirgan
+        assert any(isinstance(c, AnswerCallbackQuery) and c.show_alert for c in app.calls)
+
+        sent.clear()
+        await app.voice()
+        await app.press("offsets_save")
+        assert (await app.tasks())[0].title == "Abetdan keyin"
+        await app.press("voice_retry", sent[0])  # ish saqlangan: qaytarib bo'lmaydi
+        assert not _sent_ids(app) and len(await app.tasks()) == 1
+
+        sent.clear()
+        await app.voice()  # "Non olish": bot sanani so'raydi
+        await app.voice()  # yangi ovoz kelsa, eskisining tugmalari olinadi
+        assert sent[0] in [c.message_id for c in app.calls if type(c).__name__ == "EditMessageReplyMarkup"]
+        await app.press("voice_retry", sent[0])
+        assert not _sent_ids(app)
+
+    run(scenario, tmp_path, key="key")
+
+
+def test_voice_fix_by_typing(tmp_path, monkeypatch):
+    """✏️: eshitilgan gap "@bot gap" bo'lib qaytadi, tuzatilgani noto'g'ri qoralama o'rniga ishlanadi."""
+    _fake_voice(monkeypatch, "Obidni ertaga 13:00")
+
+    async def scenario(app):
+        await app.voice()
+        fix = [b for c in app.calls if hasattr(getattr(c, "reply_markup", None), "inline_keyboard")
+               for row in c.reply_markup.inline_keyboard for b in row if b.switch_inline_query_current_chat]
+        assert fix[0].switch_inline_query_current_chat == "Obidni ertaga 13:00"
+        await app.say("@tezkorelchi_bot Obed ertaga 13:00")
+        assert DeleteMessage in {type(c) for c in app.calls}
+        await app.press("offsets_save")
+        [task] = await app.tasks()
+        assert (task.title, to_local(task.due_at, TZ).hour) == ("Obed", 13)
+        await app.say("@tezkorelchi_bot #1 Yangi nom")  # nomni tahrirlash avvalgidek ishlaydi
+        assert (await app.tasks())[0].title == "Yangi nom"
 
     run(scenario, tmp_path, key="key")
 
