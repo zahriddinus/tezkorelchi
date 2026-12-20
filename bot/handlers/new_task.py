@@ -107,6 +107,7 @@ async def ask_offsets(message: Message, state: FSMContext, user: User, edit: boo
         + "".join(f"🕑 {fmt_dt(d)}\n" for d in dues)
         + (f"🔄 {recurrence.label(repeat)}\n" if repeat else "")
         + nag_hint
+        + "\n\n" + t("offsets_hint")
     )
     await _show(message, text, offsets_kb(available, set(selected), nag if show_nag else None, repeat), edit)
 

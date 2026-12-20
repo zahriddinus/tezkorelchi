@@ -117,6 +117,7 @@ TEXTS = {
         "⌨️ <b>Vaqtni yozing:</b>\n"
         "Masalan: <code>14:30</code>, <code>9:15</code> yoki shunchaki <code>18</code>"
     ),
+    "offsets_hint": "🔔 <b>Qachon eslatay?</b> ✅ belgilangan vaqtlarda eslataman, kerakmasini bosib o'chiring.",
     "nag_hint": (
         "🔁 Vaqti kelganda javob bermasangiz, har {interval} daqiqada yana {count} martagacha eslataman."
     ),
