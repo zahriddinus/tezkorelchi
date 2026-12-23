@@ -99,7 +99,7 @@ bot/
 
 ## Server (Oracle Cloud)
 
-Bot `130.61.249.216` serverida `tezkorelchi` systemd xizmati sifatida 24/7 ishlaydi.
+Bot Oracle Cloud serverida `tezkorelchi` systemd xizmati sifatida 24/7 ishlaydi.
 Buyruqlar loyiha papkasida, Git Bash'da ishga tushiriladi:
 
 **Avtomatik deploy:** `main` ga push qilinsa, GitHub Actions kodni tekshiradi va serverga yuklaydi
@@ -110,7 +110,7 @@ eski versiya avtomatik tiklanadi. Natijani GitHub'dagi **Actions** bo'limida ko'
 |---|---|
 | Qo'lda deploy (GitHub'siz) | `bash deploy/update.sh` |
 | Bazaning nusxasini kompyuterga olish | `bash deploy/backup.sh` |
-| Server loglari | `ssh -i ~/.ssh/oracle_tezkorelchi ubuntu@130.61.249.216 "journalctl -u tezkorelchi -f"` |
+| Server loglari | `ssh <server> "journalctl -u tezkorelchi -f"` |
 
 **Zaxira nusxalar:**
 - har kuni 08:00 (Toshkent) da bot bazaning faylini adminga (`ADMIN_ID`) Telegram orqali yuboradi;
