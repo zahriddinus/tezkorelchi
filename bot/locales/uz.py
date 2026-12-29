@@ -409,8 +409,9 @@ TEXTS = {
     "share_title": "📨 Botni yuborish",
     "btn_open_bot": "▶️ Botni ochish",
     "short_description": (  # 120 belgigacha
-        "⏰ Ishlaringizni vaqtida eslatib turaman. "
-        "Nima qilishni va qachonligini yozing, qolganini menga qo'yib bering!"
+        "⏰ Ishlaringizni vaqtida eslataman. "
+        "Nima va qachon qilishni yozing, qolganini menga qo'yib bering!\n"
+        "👨‍💻 Muallif: zusdev.uz"
     ),
     "description": (  # 512 belgigacha
         "⏰ Ishlaringizni unutmaslik uchun eslatma bot.\n\n"

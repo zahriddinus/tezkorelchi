@@ -419,7 +419,8 @@ TEXTS = {
     "btn_open_bot": "▶️ Open the bot",
     "short_description": (
         "⏰ I remind you about your tasks on time. "
-        "Write what to do and when, and leave the rest to me!"
+        "Write what to do and when, and leave the rest to me!\n"
+        "👨‍💻 Author: zusdev.uz"
     ),
     "description": (
         "⏰ A reminder bot, so you never forget your tasks.\n\n"
