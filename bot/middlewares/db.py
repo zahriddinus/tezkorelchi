@@ -2,7 +2,7 @@ from typing import Any
 from collections.abc import Awaitable, Callable
 
 from aiogram import BaseMiddleware
-from aiogram.types import TelegramObject
+from aiogram.types import Message, TelegramObject, Update
 from aiogram.types import User as TgUser
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -11,6 +11,18 @@ from bot.i18n import set_lang
 from bot.keyboards.reply import set_group
 
 GROUP_TYPES = {"group", "supergroup"}
+
+
+def _migration(event: TelegramObject) -> tuple[int, int] | None:
+    """Guruh superguruhga aylangani haqidagi xizmat xabari bo'lsa: (eski ID, yangi ID)."""
+    message = event.message if isinstance(event, Update) else None
+    if not isinstance(message, Message):
+        return None
+    if message.migrate_to_chat_id:
+        return message.chat.id, message.migrate_to_chat_id
+    if message.migrate_from_chat_id:
+        return message.migrate_from_chat_id, message.chat.id
+    return None
 
 
 class DbMiddleware(BaseMiddleware):
@@ -27,6 +39,10 @@ class DbMiddleware(BaseMiddleware):
         data: dict[str, Any],
     ) -> Any:
         async with self.sessionmaker() as session:
+            if migration := _migration(event):
+                # Pastdagi get_or_create_user dan oldin: aks holda eski guruh qaytadan ro'yxatga olinib qoladi
+                await repo.migrate_group(session, *migration)
+                return None
             data["session"] = session
             tg_user = data.get("event_from_user")
             chat = data.get("event_chat")

@@ -18,6 +18,7 @@ from aiogram.exceptions import (
     TelegramAPIError,
     TelegramBadRequest,
     TelegramForbiddenError,
+    TelegramMigrateToChat,
     TelegramNetworkError,
     TelegramRetryAfter,
     TelegramServerError,
@@ -134,6 +135,10 @@ async def send_due_reminders(bot: Bot, sessionmaker: async_sessionmaker) -> None
                 logger.info("Foydalanuvchi %s botni bloklagan", task.user_id)
                 await repo.drop_repeat(session, repeat_id)
                 continue
+            except TelegramMigrateToChat as e:  # guruh ko'chgani haqidagi xabar bizga yetib kelmagan
+                await repo.release_reminder(session, reminder.id, repeat_id)
+                await repo.migrate_group(session, task.user_id, e.migrate_to_chat_id)
+                break  # keyingi aylanishda yangi guruhga ketadi
             except TelegramRetryAfter as e:
                 logger.warning("Telegram limiti: %s soniya kutamiz", e.retry_after)
                 await repo.release_reminder(session, reminder.id, repeat_id)

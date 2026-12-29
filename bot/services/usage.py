@@ -4,7 +4,7 @@ Google kunlik limitni Tinch okeani vaqti bilan yarim tunda yangilaydi, shuning u
 """
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot
@@ -13,15 +13,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.config import Config
 from bot.db import repo
+from bot.db.models import User
+from bot.utils.timeutils import local_now
 
 logger = logging.getLogger(__name__)
 
 GOOGLE_DAY_TZ = ZoneInfo("America/Los_Angeles")
 WARN_SHARE = 0.8
+VOICE_USER_PREFIX = "voice:"  # "voice:<Telegram ID>"
 
 
 def google_day() -> str:
     return datetime.now(GOOGLE_DAY_TZ).date().isoformat()
+
+
+async def take_voice_slot(session: AsyncSession, user: User, limit: int) -> bool:
+    """Foydalanuvchining bugungi (o'z vaqti bo'yicha) ovozli xabarini sanaydi. Kunlik limiti tugagan bo'lsa False.
+
+    Gemini'ga so'rov ketishidan OLDIN chaqiriladi: bir vaqtda yuborilgan ko'p ovoz ham limitdan oshmaydi.
+    """
+    today = local_now(user.timezone).date()
+    count = await repo.bump_counter(session, f"{VOICE_USER_PREFIX}{user.id}", today.isoformat())
+    if count == 1:  # shaxsiy hisoblagichlar yig'ilib qolmasin
+        await repo.drop_old_counters(session, VOICE_USER_PREFIX, (today - timedelta(days=2)).isoformat())
+    return count <= limit
 
 
 async def track_voice(bot: Bot, session: AsyncSession, config: Config, quota_exhausted: bool) -> None:

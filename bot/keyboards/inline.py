@@ -10,7 +10,7 @@ from bot.keyboards.callbacks import (
     TRY_DEMO,
     CANCEL, NAG_TOGGLE, NOOP, OFFSETS_SAVE, TIME_BACK, TIME_MANUAL,
     CalCb, DateCb, DigestCb, DigestMenuCb, DoneCb, EditCb, LangCb, NagCb,
-    OffsetCb, PageCb, RepeatCb, SettingsCb, TaskCb, TimeCb, TzCb,
+    OffsetCb, PageCb, RepeatCb, SettingsCb, TaskCb, TimeCb, TodayPageCb, TzCb,
     VoiceCb,
 )
 from bot.i18n import LANGUAGES, get_lang, t
@@ -222,7 +222,9 @@ def reminder_kb(task: Task, with_ack: bool = False, done_due: int | None = None)
     ])
 
 
-def tasks_list_kb(tasks: list[Task], start: int, page: int, pages: int) -> InlineKeyboardMarkup:
+def tasks_list_kb(
+    tasks: list[Task], start: int, page: int, pages: int, page_cb: type[PageCb | TodayPageCb] = PageCb
+) -> InlineKeyboardMarkup:
     rows = []
     for i, task in enumerate(tasks, start=start):
         title = task.title if len(task.title) <= 30 else task.title[:29] + "…"
@@ -233,10 +235,10 @@ def tasks_list_kb(tasks: list[Task], start: int, page: int, pages: int) -> Inlin
 
     if pages > 1:
         rows.append([
-            Btn(text="◀️", callback_data=PageCb(page=page - 1).pack()) if page > 0
+            Btn(text="◀️", callback_data=page_cb(page=page - 1).pack()) if page > 0
             else Btn(text="·", callback_data=NOOP),
             Btn(text=f"{page + 1}/{pages}", callback_data=NOOP),
-            Btn(text="▶️", callback_data=PageCb(page=page + 1).pack()) if page < pages - 1
+            Btn(text="▶️", callback_data=page_cb(page=page + 1).pack()) if page < pages - 1
             else Btn(text="·", callback_data=NOOP),
         ])
     return _kb(rows)

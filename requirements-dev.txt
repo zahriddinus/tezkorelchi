@@ -1,0 +1,4 @@
+# Faqat tekshirish uchun (serverga o'rnatilmaydi)
+-r requirements.txt
+pyflakes==4.1.0
+pytest==9.2.0

@@ -62,6 +62,7 @@ if [ ! -f "$APP_DIR/.env" ]; then
     echo "!!! $APP_DIR/.env yaratildi. BOT_TOKEN ni yozing:  nano $APP_DIR/.env"
 fi
 chown -R "$APP_USER:$APP_USER" "$APP_DIR"
+chmod 700 "$APP_DIR"  # ichidagi bazani serverdagi boshqa foydalanuvchilar o'qiy olmasin
 chmod 600 "$APP_DIR/.env"
 
 echo "==> 6. Har kuni bazaning zaxira nusxasi (03:30 UTC, oxirgi 14 kun saqlanadi)"

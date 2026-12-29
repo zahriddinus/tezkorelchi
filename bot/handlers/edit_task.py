@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bot.db import repo
 from bot.db.models import Task, TaskStatus, User
 from bot.handlers.new_task import MAX_TITLE_LEN, ask_date, ask_offsets
-from bot.handlers.tasks import allowed
+from bot.handlers.tasks import allowed, allowed_by_text
 from bot.i18n import t
 from bot.keyboards.callbacks import EditCb
 from bot.keyboards.inline import edit_menu_kb, edit_title_kb, task_card_kb
@@ -115,6 +115,8 @@ async def rename_from_input(
     task = await repo.get_task(session, user.id, int(match["id"]))
     if task is None or task.status != TaskStatus.ACTIVE:
         await message.answer(t("task_not_found"))
+        return
+    if not await allowed_by_text(message, session, task):
         return
 
     await repo.update_task(session, task, title=title)

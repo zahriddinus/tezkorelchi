@@ -1,5 +1,6 @@
 """Baza bilan ishlaydigan barcha so'rovlar shu yerda."""
 
+import logging
 import secrets
 from datetime import datetime, timedelta
 
@@ -13,6 +14,8 @@ from bot.db.models import Counter, Occurrence, Reminder, Task, TaskStatus, User
 from bot.i18n import detect_lang
 from bot.utils.recurrence import next_due_utc
 from bot.utils.timeutils import local_now, utcnow
+
+logger = logging.getLogger(__name__)
 
 
 # ---------- Foydalanuvchilar ----------
@@ -56,6 +59,35 @@ async def get_or_create_user(session: AsyncSession, tg_user: TgUser, default_tz:
         user.full_name, user.username = tg_user.full_name, tg_user.username
         await session.commit()
     return user
+
+
+async def migrate_group(session: AsyncSession, old_id: int, new_id: int) -> bool:
+    """Oddiy guruh superguruhga aylandi: Telegram unga yangi ID beradi, sozlama va ishlarni shunga ko'chiramiz.
+
+    Telegram bu haqda ikki marta xabar beradi (eski va yangi guruhdan). Ikkinchisida ko'chiradigan narsa
+    qolmagan bo'ladi va False qaytadi.
+    """
+    old = (await session.execute(select(User.__table__).where(User.id == old_id))).mappings().one_or_none()
+    if old is None:
+        return False
+    settings = {name: value for name, value in old.items() if name != "id"}
+    quiet = {"synchronize_session": False}
+    # Yangi guruhdan birinchi xabar oldinroq kelgan bo'lsa, uning qatori bor: eski sozlamalar o'shanga yoziladi
+    updated = await session.execute(update(User).where(User.id == new_id).values(settings).execution_options(**quiet))
+    if updated.rowcount == 0:
+        await session.execute(insert(User).values(id=new_id, **settings))
+    # Eski xabar ID lari yangi guruhda boshqa xabarlarga to'g'ri keladi, shuning uchun tozalanadi
+    await session.execute(
+        update(Task).where(Task.user_id == old_id)
+        .values(user_id=new_id, reminder_message_id=None).execution_options(**quiet)
+    )
+    await session.execute(
+        update(Occurrence).where(Occurrence.user_id == old_id).values(user_id=new_id).execution_options(**quiet)
+    )
+    await session.execute(delete(User).where(User.id == old_id).execution_options(**quiet))
+    await session.commit()
+    logger.info("Guruh superguruhga aylandi: %s -> %s", old_id, new_id)
+    return True
 
 
 async def set_language(session: AsyncSession, user: User, language: str) -> None:
@@ -252,6 +284,14 @@ async def bump_counter(session: AsyncSession, name: str, day: str) -> int:
 async def get_counter(session: AsyncSession, name: str, day: str) -> int:
     counter = await session.get(Counter, (name, day))
     return counter.value if counter else 0
+
+
+async def drop_old_counters(session: AsyncSession, prefix: str, before_day: str) -> None:
+    await session.execute(
+        delete(Counter).where(Counter.name.startswith(prefix, autoescape=True), Counter.day < before_day)
+        .execution_options(synchronize_session=False)
+    )
+    await session.commit()
 
 
 async def get_task(session: AsyncSession, user_id: int, task_id: int) -> Task | None:

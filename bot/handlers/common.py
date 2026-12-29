@@ -32,7 +32,7 @@ from bot.keyboards.reply import BTN_NEW, BTN_SETTINGS, BTN_TASKS, BTN_TODAY, mai
 from bot.middlewares.db import GROUP_TYPES
 from bot.utils import recurrence
 from bot.utils.formatting import task_card_text
-from bot.utils.telegram import safe_edit
+from bot.utils.telegram import MAX_MESSAGE_LEN, safe_edit
 from bot.utils.timeutils import to_local, utcnow
 
 router = Router(name="common")
@@ -179,7 +179,13 @@ async def _send_feedback(message: Message, text: str, bot: Bot, config: Config) 
     try:
         if config.admin_id is None:
             raise RuntimeError("ADMIN_ID yo'q")
-        await bot.send_message(config.admin_id, f"💬 <b>Yangi fikr</b>\n👤 {who} · {sender.id}\n\n{escape(text, quote=False)}")
+        header = f"💬 <b>Yangi fikr</b>\n👤 {who} · {sender.id}"
+        whole = f"{header}\n\n{escape(text, quote=False)}"
+        if len(whole.encode("utf-16-le")) // 2 <= MAX_MESSAGE_LEN:  # Telegram emojini 2 ta belgi deb sanaydi
+            await bot.send_message(config.admin_id, whole)
+        else:  # uzun fikr alohida xabarda, o'z holicha ketadi: bitta xabardan kelgani uchun albatta sig'adi
+            await bot.send_message(config.admin_id, header)
+            await bot.send_message(config.admin_id, text, parse_mode=None)
     except (TelegramAPIError, RuntimeError):
         logger.exception("Fikrni adminga yuborib bo'lmadi")
         await message.answer(t("feedback_failed"))

@@ -83,11 +83,13 @@ bot/
   `edge-tts`). Xizmat ishlamasa, eslatma oddiy matn bo'lib ketadi.
 - **Ovozli xabar** (`handlers/voice.py`, `services/stt.py`): `.env` da `GEMINI_API_KEY` bo'lsa ishlaydi.
   Kunlik soni `counters` jadvalida sanaladi (`services/usage.py`): limitning 80% ida va limit tugaganda adminga xabar boradi.
+  Bir odam kuniga 30 tagacha yubora oladi (`VOICE_USER_DAILY_LIMIT`).
 - **Haftalik hisobot:** yakshanba kungi kechki xulosaga qo'shiladi (bajarilgan / jami, o'tgan hafta bilan solishtirish).
 - **Ulashish:** ish kartochkasidagi 📨 tugmasi inline orqali `t_<kalit>` kartochkasini yuboradi, uni olgan odam
   `/start t_<kalit>` havolasi bilan ishni o'ziga nusxalaydi (`tasks.share_token`).
 - **Guruh:** guruhdagi ishlar va sozlamalar guruhniki (`users` jadvalida manfiy ID). Guruhda faqat buyruqlar
   (`/new Majlis ertaga 10:00`), tugmalar va bot xabariga javoblar ishlaydi; oddiy suhbatga bot aralashmaydi.
+  Guruh superguruhga aylansa (ID o'zgaradi), ishlar va sozlamalar yangi ID ga ko'chadi (`repo.migrate_group`).
 - **Ishni odamga topshirish** (`utils/assign.py`): guruhda `/new @Vali ...` yoki odamning xabariga javob qilib `/new ...`.
   Eslatmada mas'ul belgilanadi, ✅/🗑/✏️ ni faqat u yoki topshirgan odam bosa oladi, aynan vaqtida mas'ulga shaxsan ham yoziladi.
 - **Fikr:** `/fikr` (ru/en: `/feedback`) matni adminga yuboriladi.
@@ -96,6 +98,14 @@ bot/
 - Telegram vaqtincha ishlamasa, eslatma navbatda qoladi va keyingi tekshiruvda qayta yuboriladi.
 - Modelga yangi ustun qo'shilsa, uni `bot/db/base.py` dagi `NEW_COLUMNS` ga ham yozish kerak:
   eski baza ishga tushishda o'zi yangilanadi.
+
+## Testlar
+
+`pip install -r requirements-dev.txt`, keyin `python -m pytest -q tests`. Telegram o'rnida soxta server turadi
+(`tests/harness.py`): u xabar uzunligi va tugmalar chegarasini haqiqiy Telegram kabi tekshiradi.
+`tests/test_e2e.py` botni yangi foydalanuvchining birinchi kunidan guruh ko'chishigacha to'liq aylanib chiqadi.
+
+Kutubxona versiyalari `requirements.txt` da qotirilgan.
 
 ## Server (Oracle Cloud)
 

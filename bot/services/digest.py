@@ -11,6 +11,7 @@ from html import escape
 from aiogram import Bot
 from aiogram.exceptions import (
     TelegramForbiddenError,
+    TelegramMigrateToChat,
     TelegramNetworkError,
     TelegramRetryAfter,
     TelegramServerError,
@@ -201,6 +202,10 @@ async def send_digests(bot: Bot, sessionmaker: async_sessionmaker, now: datetime
                         await bot.send_message(user.id, text, reply_markup=digest_kb(kind, (await bot.me()).username))
                     except TelegramForbiddenError:
                         logger.info("Foydalanuvchi %s botni bloklagan", user.id)
+                    except TelegramMigrateToChat as e:  # guruh superguruhga aylangan
+                        await repo.set_digest_date(session, user, kind, "")
+                        await repo.migrate_group(session, user.id, e.migrate_to_chat_id)
+                        return  # keyingi tekshiruvda yangi guruhga ketadi
                     except (TelegramRetryAfter, TelegramNetworkError, TelegramServerError) as e:
                         logger.warning("Xulosa hozir ketmadi, qayta urinamiz: %s", e)
                         await repo.set_digest_date(session, user, kind, "")

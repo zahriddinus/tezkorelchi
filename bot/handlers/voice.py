@@ -22,6 +22,7 @@ from aiogram.utils.chat_action import ChatActionSender
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.config import Config
+from bot.db.models import User
 from bot.i18n import t
 from bot.services import stt, usage
 from bot.utils.telegram import safe_edit
@@ -113,13 +114,16 @@ async def _undo_voice(bot: Bot, chat_id: int, state: FSMContext, heard_id: int |
 @router.message(F.voice)
 async def voice_message(
     message: Message, bot: Bot, dispatcher: Dispatcher, config: Config, state: FSMContext, event_update: Update,
-    session: AsyncSession,
+    session: AsyncSession, user: User,
 ) -> None:
     if not config.gemini_api_key:
         await message.answer(t("voice_unsupported"))
         return
     if message.voice.duration > MAX_SECONDS:
         await message.answer(t("voice_too_long", limit=MAX_SECONDS))
+        return
+    if not await usage.take_voice_slot(session, user, config.voice_user_daily_limit):
+        await message.answer(t("voice_day_limit", limit=config.voice_user_daily_limit))
         return
 
     async with ChatActionSender.typing(chat_id=message.chat.id, bot=bot):

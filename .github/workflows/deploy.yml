@@ -23,12 +23,13 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+          cache-dependency-path: requirements*.txt
 
       - name: Kutubxonalarni o'rnatish
-        run: pip install -r requirements.txt pyflakes pytest
+        run: pip install -r requirements-dev.txt
 
       - name: Xatolarni qidirish (pyflakes)
-        run: python -m pyflakes bot
+        run: python -m pyflakes bot tests
 
       - name: Testlar
         run: python -m pytest -q tests

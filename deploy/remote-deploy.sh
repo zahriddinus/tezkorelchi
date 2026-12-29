@@ -6,6 +6,7 @@
 # deploy SSH kaliti faqat shu skriptni ishga tushira oladi (authorized_keys: command=...).
 # Yangi kod tekshiruvdan o'tmasa yoki bot ishga tushmasa, eski kod qaytariladi.
 set -euo pipefail
+umask 077  # yangi fayllarni (baza nusxasi, kutubxonalar) serverdagi boshqa foydalanuvchilar o'qiy olmasin
 
 APP_DIR=/opt/tezkorelchi
 APP_USER=bot
@@ -29,6 +30,15 @@ sync_config() {
     [ -f "$dst" ] && cp -a "$dst" "$OLD/$(basename "$dst").bak"
     install -m "$mode" -o root -g root "$src" "$dst"
     echo "    yangilandi: $dst"
+}
+
+# Baza, zaxiralar va .env ni faqat bot (va root) ocha oladi: serverda boshqa botlar ham ishlaydi
+lock_down() {
+    chown -R "$APP_USER:$APP_USER" "$APP_DIR"
+    chmod 700 "$APP_DIR" "$APP_DIR/backups"
+    chmod 600 "$APP_DIR/.env"
+    find "$APP_DIR" -maxdepth 1 -type f -name '*.db*' -exec chmod 600 {} +
+    find "$APP_DIR/backups" -type f -exec chmod 600 {} +
 }
 
 RESTART_SINCE=""
@@ -56,7 +66,7 @@ tar -xzf - -C "$STAGE"
 [ -f "$STAGE/bot/__main__.py" ] || { echo "XATO: arxivda bot/ topilmadi"; exit 1; }
 find "$STAGE/deploy" -type f -exec sed -i 's/\r$//' {} + 2>/dev/null || true
 chown -R "$APP_USER:$APP_USER" "$STAGE"
-chmod 755 "$STAGE"
+chmod 700 "$STAGE"  # tar bu ruxsatni $APP_DIR ga ham o'tkazadi
 
 echo "==> 2. Baza va eski kodning zaxirasi"
 mkdir -p "$APP_DIR/backups"
@@ -86,8 +96,7 @@ fi
 echo "==> 5. Kod almashtirilmoqda"
 rm -rf "$APP_DIR/bot"
 tar -C "$STAGE" -cf - . | tar -C "$APP_DIR" -xf -
-chown -R "$APP_USER:$APP_USER" "$APP_DIR"
-chmod 600 "$APP_DIR/.env"
+lock_down
 
 echo "==> 6. Server sozlamalari"
 sync_config "$APP_DIR/deploy/$SERVICE.service" "$SERVICE_FILE" 644
@@ -109,7 +118,7 @@ journalctl -u "$SERVICE" --since "$RESTART_SINCE" -n 30 --no-pager -o cat | grep
 echo "==> ↩️  Eski kod qaytarilmoqda"
 rm -rf "$APP_DIR/bot"
 cp -a "$OLD/bot" "$OLD/requirements.txt" "$APP_DIR/"
-chown -R "$APP_USER:$APP_USER" "$APP_DIR"
+lock_down
 [ -f "$OLD/$SERVICE.service.bak" ] && install -m 644 -o root -g root "$OLD/$SERVICE.service.bak" "$SERVICE_FILE"
 [ -f "$OLD/tezkorelchi-backup.bak" ] && install -m 644 -o root -g root "$OLD/tezkorelchi-backup.bak" "$CRON_FILE"
 systemctl daemon-reload

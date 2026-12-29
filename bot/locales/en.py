@@ -39,9 +39,10 @@ TEXTS = {
         "🌍 Your time zone: {tz} (you can change it in ⚙️ Settings)"
     ),
     "privacy": (
-        "🔒 <i>Your tasks are stored only to send you reminders "
-        "and are never shared. Only if you turn on 🗣 reading aloud yourself, "
-        "the task name is sent to a Microsoft service to create the voice.</i>"
+        "🔒 <i>Your tasks are stored only to send you reminders and are not shown to strangers. "
+        "Data goes to an outside service in only two cases: 🎤 Google turns your voice message into text "
+        "(it may use the recording to improve its services), "
+        "🗣 if you turn on reading aloud yourself, Microsoft turns the task name into speech.</i>"
     ),
     "help": (
         "📖 <b>How does it work?</b>\n\n"
@@ -86,6 +87,7 @@ TEXTS = {
     "voice_retry": "🎙 OK, say it again or type it.",
     "voice_retry_late": "This voice message has already been used. Please send a new one.",
     "voice_too_long": "🎤 The voice message is too long. Please keep it under {limit} seconds.",
+    "voice_day_limit": "🎤 You've used up today's voice messages ({limit} per day). You can speak again tomorrow, for now please type it.",
     "voice_failed": "🎤 I couldn't turn the voice into text right now. Try again a bit later or type it.",
     "voice_empty": "🎤 I couldn't hear anything. Speak closer to the phone or type it.",
     "only_text": "🤔 I understand text. Write what you need to do and when.\nFor example: <code>Meeting tomorrow at 10:00</code>",

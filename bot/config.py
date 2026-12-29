@@ -16,6 +16,8 @@ class Config:
     gemini_models: tuple[str, ...] = ("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.1-flash-lite")
     gemini_daily_limit: int = 500  # bepul tarifdagi kunlik so'rovlar (bitta model), 80% da adminga xabar
 
+    voice_user_daily_limit: int = 30  # bir odam bir kunda: bitta odam hammaning limitini tugatib qo'ymasin
+
     @property
     def sqlite_path(self) -> str | None:
         """SQLite fayl yo'li ('sqlite+aiosqlite:///bot.db' -> 'bot.db'), boshqa baza bo'lsa None."""
@@ -44,4 +46,7 @@ def load_config() -> Config:
         gemini_models=tuple(m.strip() for m in os.getenv("GEMINI_MODELS", "").split(",") if m.strip())
         or Config.gemini_models,
         gemini_daily_limit=int(os.getenv("GEMINI_DAILY_LIMIT", "").strip() or Config.gemini_daily_limit),
+        voice_user_daily_limit=int(
+            os.getenv("VOICE_USER_DAILY_LIMIT", "").strip() or Config.voice_user_daily_limit
+        ),
     )

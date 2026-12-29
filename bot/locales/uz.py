@@ -39,9 +39,10 @@ TEXTS = {
         "🌍 Vaqt zonangiz: {tz} (⚙️ Sozlamalar bo'limida o'zgartirsa bo'ladi)"
     ),
     "privacy": (
-        "🔒 <i>Ishlaringiz faqat eslatma yuborish uchun saqlanadi "
-        "va boshqa hech kimga berilmaydi. Faqat 🗣 o'qib berishni o'zingiz yoqsangiz, "
-        "ish nomi ovoz tayyorlash uchun Microsoft xizmatiga yuboriladi.</i>"
+        "🔒 <i>Ishlaringiz faqat eslatma yuborish uchun saqlanadi va begonalarga ko'rsatilmaydi. "
+        "Tashqi xizmatga faqat ikki holatda yuboriladi: 🎤 ovozli xabaringizni matnga Google aylantiradi "
+        "(u ovozdan o'z xizmatlarini yaxshilash uchun foydalanishi mumkin), "
+        "🗣 o'qib berishni o'zingiz yoqsangiz, ish nomini Microsoft ovozga aylantiradi.</i>"
     ),
     "help": (
         "📖 <b>Qanday ishlatiladi?</b>\n\n"
@@ -86,6 +87,7 @@ TEXTS = {
     "voice_retry": "🎙 Mayli, qaytadan ayting yoki yozib yuboring.",
     "voice_retry_late": "Bu ovozli xabar bo'yicha ish allaqachon davom etgan. Yangi ovozli xabar yuboring.",
     "voice_too_long": "🎤 Ovozli xabar juda uzun. {limit} soniyadan qisqaroq gapiring.",
+    "voice_day_limit": "🎤 Bugungi ovozli xabarlar soni tugadi (kuniga {limit} ta). Ertaga yana gapirsangiz bo'ladi, hozir esa yozib yuboring.",
     "voice_failed": "🎤 Hozir ovozni matnga aylantirib bo'lmadi. Birozdan keyin qayta urinib ko'ring yoki yozib yuboring.",
     "voice_empty": "🎤 Gapni eshita olmadim. Telefonga yaqinroq gapiring yoki yozib yuboring.",
     "only_text": "🤔 Men matnni tushunaman. Ish nomini va vaqtini yozing.\nMasalan: <code>Majlis ertaga 10:00</code>",

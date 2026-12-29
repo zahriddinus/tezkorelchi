@@ -1,152 +1,31 @@
-"""Botni boshidan oxirigacha sinash: soxta Telegram, haqiqiy baza va handlerlar."""
+"""Botning har bir imkoniyati alohida: soxta Telegram, haqiqiy baza va handlerlar (tests/harness.py)."""
 
 import asyncio
-import io
-import itertools
 from datetime import UTC, datetime, timedelta
+from html import unescape
 
 import pytest
-from aiogram import Bot, Dispatcher
-from aiogram.client.default import DefaultBotProperties
-from aiogram.client.session.base import BaseSession
-from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.exceptions import TelegramMigrateToChat
 from aiogram.methods import (
     AnswerCallbackQuery,
     AnswerInlineQuery,
     DeleteMessage,
     EditMessageText,
-    GetMe,
     SendMessage,
     SendVoice,
 )
-from aiogram.types import CallbackQuery, Chat, InlineQuery, Message, PhotoSize, Update, User, Voice
+from aiogram.types import InlineQuery, Message, PhotoSize, Update, User
 from aiohttp import web
-from sqlalchemy import select, text, update
+from harness import CHAT, GROUP, NEW_GROUP, TZ, USER_ID, fake_voice, run
+from sqlalchemy import text, update
 
 from bot.config import Config
 from bot.db import repo
-from bot.db.base import create_db, init_db
-from bot.db.models import Reminder, Task, TaskStatus
+from bot.db.models import Occurrence, Reminder, Task, TaskStatus
 from bot.db.models import User as DbUser
-from bot.handlers import get_root_router
-from bot.i18n import LOCALES, set_lang
-from bot.middlewares.db import DbMiddleware
+from bot.i18n import LOCALES
 from bot.services import scheduler, stt, tts
 from bot.utils.timeutils import to_local, to_utc, utcnow
-
-USER_ID = 777
-TZ = "Asia/Tashkent"
-CHAT = Chat(id=USER_ID, type="private")
-
-
-class FakeTelegram(BaseSession):
-    def __init__(self):
-        super().__init__()
-        self.calls = []
-        self.ids = itertools.count(1000)
-
-    async def close(self):
-        pass
-
-    async def stream_content(self, *args, **kwargs):
-        yield b""
-
-    async def make_request(self, bot, method, timeout=None):
-        self.calls.append(method)
-        if isinstance(method, GetMe):
-            return User(id=1, is_bot=True, first_name="Bot", username="tezkorelchi_bot")
-        if isinstance(method, (SendMessage, SendVoice)):
-            return Message(message_id=next(self.ids), date=datetime.now(UTC), chat=CHAT, text="x").as_(bot)
-        return True
-
-
-class App:
-    """Foydalanuvchi nomidan yozadi va tugma bosadi."""
-
-    def __init__(self, dp: Dispatcher, bot: Bot, sessions, lang: str):
-        self.dp, self.bot, self.sessions = dp, bot, sessions
-        self.user = User(id=USER_ID, is_bot=False, first_name="Ali", language_code=lang)
-        self.chat = CHAT
-        self.updates = itertools.count(1)
-
-    def act_as(self, user_id: int, name: str = "Vali", chat: Chat | None = None, username: str | None = None) -> None:
-        """Boshqa odam (yoki guruh) nomidan yozish."""
-        self.user = User(id=user_id, is_bot=False, first_name=name, language_code="uz", username=username)
-        self.chat = chat or Chat(id=user_id, type="private")
-
-    @property
-    def calls(self):
-        return self.bot.session.calls
-
-    async def send(self, **content):
-        self.calls.clear()
-        message = Message(message_id=1, date=datetime.now(UTC), chat=self.chat, from_user=self.user, **content)
-        await self.dp.feed_update(self.bot, Update(update_id=next(self.updates), message=message))
-
-    async def say(self, value: str):
-        await self.send(text=value)
-
-    async def voice(self, duration: int = 3):
-        await self.send(voice=Voice(file_id="a", file_unique_id="b", duration=duration))
-
-    async def press(self, data: str, message_id: int = 50):
-        self.calls.clear()
-        message = Message(message_id=message_id, date=datetime.now(UTC), chat=self.chat, text="x")
-        call = CallbackQuery(id="1", from_user=self.user, chat_instance="1", data=data, message=message)
-        await self.dp.feed_update(self.bot, Update(update_id=next(self.updates), callback_query=call))
-
-    @property
-    def text(self) -> str:
-        return "\n".join(getattr(c, "text", None) or getattr(c, "caption", None) or "" for c in self.calls)
-
-    @property
-    def buttons(self) -> list[str]:
-        keyboards = [c.reply_markup for c in self.calls if hasattr(getattr(c, "reply_markup", None), "inline_keyboard")]
-        return [b.callback_data for kb in keyboards for row in kb.inline_keyboard for b in row if b.callback_data]
-
-    async def tasks(self) -> list[Task]:
-        async with self.sessions() as session:
-            return list((await session.execute(select(Task).order_by(Task.id))).unique().scalars())
-
-    async def remind(self, task_id: int) -> list:
-        """Navbatdagi eslatmalar vaqtini hoziroqqa suradi va yuboradi."""
-        async with self.sessions() as session:
-            await session.execute(
-                update(Reminder).where(Reminder.task_id == task_id, Reminder.sent.is_(False))
-                .values(remind_at=utcnow() - timedelta(seconds=1))
-            )
-            await session.commit()
-        self.calls.clear()
-        await scheduler.send_due_reminders(self.bot, self.sessions)
-        return [c for c in self.calls if isinstance(c, (SendMessage, SendVoice))]
-
-    async def new_task(self, title="Dori", offsets=(0,), recurrence="") -> int:
-        async with self.sessions() as session:
-            due = utcnow() + timedelta(seconds=60 if recurrence else -5)
-            return (await repo.create_task(session, USER_ID, title, due, list(offsets), True, recurrence)).id
-
-
-def run(scenario, tmp_path, lang="uz", key=None, admin=None):
-    async def main():
-        engine, sessions = create_db(f"sqlite+aiosqlite:///{(tmp_path / 't.db').as_posix()}")
-        await init_db(engine)
-        config = Config("1:A", "x", TZ, admin, gemini_api_key=key)
-        bot = Bot("1:A", session=FakeTelegram(), default=DefaultBotProperties(parse_mode="HTML"))
-        dp = Dispatcher(storage=MemoryStorage(), config=config)
-        dp.update.middleware(DbMiddleware(sessions, TZ))
-        router = get_root_router()
-        dp.include_router(router)
-        try:
-            app = App(dp, bot, sessions, lang)
-            await app.say("/start")
-            await scenario(app)
-        finally:
-            for child in list(router.sub_routers):  # modul routerlari keyingi testda qayta ulanadi
-                child._parent_router = None
-            set_lang("uz")
-            await engine.dispose()
-
-    asyncio.run(main())
 
 
 @pytest.mark.parametrize(("lang", "sentence", "title", "hour"), [
@@ -273,22 +152,8 @@ def test_reading_aloud(tmp_path, monkeypatch):
     run(scenario, tmp_path)
 
 
-def _fake_voice(monkeypatch, *answers):
-    queue = list(answers)
-
-    async def transcribe(audio, api_key, models):
-        assert (audio, api_key) == (b"ogg", "key")
-        return queue.pop(0)
-
-    async def download(self, file, *args, **kwargs):
-        return io.BytesIO(b"ogg")
-
-    monkeypatch.setattr(stt, "transcribe", transcribe)
-    monkeypatch.setattr(Bot, "download", download)
-
-
 def test_voice_message(tmp_path, monkeypatch):
-    _fake_voice(monkeypatch, "Majlis ertaga 10:00", "Non <olish>", "ertaga", "soat 18:00 da", None, "", "/stats")
+    fake_voice(monkeypatch, "Majlis ertaga 10:00", "Non <olish>", "ertaga", "soat 18:00 da", None, "", "/stats")
 
     async def scenario(app):
         await app.voice()  # hammasi bitta gapda
@@ -321,7 +186,7 @@ def _sent_ids(app) -> list[int]:
 
 def test_voice_retry(tmp_path, monkeypatch):
     """Noto'g'ri eshitildi: 🔄 bosilsa, qoralama o'chadi va bot ovozdan oldingi joyiga qaytadi."""
-    _fake_voice(monkeypatch, "Obidni ertaga 13:00", "Abetdan keyin ertaga 13:00", "Non olish", "Bozor", "Kitob")
+    fake_voice(monkeypatch, "Obidni ertaga 13:00", "Abetdan keyin ertaga 13:00", "Non olish", "Bozor", "Kitob")
     sent = []
 
     async def scenario(app):
@@ -363,7 +228,7 @@ def test_voice_retry(tmp_path, monkeypatch):
 
 def test_voice_fix_by_typing(tmp_path, monkeypatch):
     """✏️: eshitilgan gap "@bot gap" bo'lib qaytadi, tuzatilgani noto'g'ri qoralama o'rniga ishlanadi."""
-    _fake_voice(monkeypatch, "Obidni ertaga 13:00")
+    fake_voice(monkeypatch, "Obidni ertaga 13:00")
 
     async def scenario(app):
         await app.voice()
@@ -615,11 +480,8 @@ def test_share_link_of_finished_task(tmp_path):
 
 # ---------- Guruh ----------
 
-GROUP = Chat(id=-1001, type="supergroup", title="Oila")
-
-
 def test_group_tasks_belong_to_group(tmp_path, monkeypatch):
-    _fake_voice(monkeypatch, "Majlis ertaga 10:00")
+    fake_voice(monkeypatch, "Majlis ertaga 10:00")
 
     async def scenario(app):
         app.act_as(USER_ID, "Ali", GROUP)
@@ -850,5 +712,222 @@ def test_digest_has_share_button(tmp_path):
         for message in sent:
             last_row = message.reply_markup.inline_keyboard[-1]
             assert last_row[0].url.startswith("https://t.me/share/url?") and "ulashish" in last_row[0].text
+
+    run(scenario, tmp_path)
+
+
+# ---------- Topshirilgan ishni begona o'zgartira olmaydi (yozib ham) ----------
+
+def test_outsider_cannot_change_assigned_task_by_text(tmp_path):
+    async def scenario(app):
+        app.act_as(USER_ID, "Ali", GROUP)
+        await app.say("/new @vali_uz Hisobot ertaga 17:00")
+        await app.press("offsets_save")
+        [task] = await app.tasks()
+        await _remind_exact(app, task.id)
+        [before] = await app.tasks()
+        reply = _reply_to(before.reminder_message_id)
+
+        app.act_as(555, "Sardor", GROUP, username="sardor")
+        await app.send(text="ertaga 9:00", reply_to_message=reply)
+        assert "zimmasida" in app.text
+        await app.say(f"@tezkorelchi_bot #{task.id} Boshqa nom")
+        assert "zimmasida" in app.text
+        [after] = await app.tasks()
+        assert (after.title, after.due_at, after.assignee_id) == (before.title, before.due_at, None)
+
+        app.act_as(888, "Vali", GROUP, username="vali_uz")  # mas'ulning o'zi: username bo'yicha taniladi
+        await app.say(f"@tezkorelchi_bot #{task.id} Oylik hisobot")
+        await app.send(text="ertaga 9:00", reply_to_message=reply)
+        [after] = await app.tasks()
+        assert (after.title, to_local(after.due_at, TZ).hour, after.assignee_id) == ("Oylik hisobot", 9, 888)
+
+    run(scenario, tmp_path)
+
+
+def test_anyone_can_change_unassigned_group_task(tmp_path):
+    async def scenario(app):
+        app.act_as(USER_ID, "Ali", GROUP)
+        await app.say("/new Hisobot ertaga 17:00")
+        await app.press("offsets_save")
+        [task] = await app.tasks()
+        app.act_as(555, "Sardor", GROUP)
+        await app.say(f"@tezkorelchi_bot #{task.id} Boshqa nom")
+        assert (await app.tasks())[0].title == "Boshqa nom"
+
+    run(scenario, tmp_path)
+
+
+# ---------- Guruh superguruhga aylandi: ID o'zgaradi ----------
+
+async def _group_with_task(app) -> Task:
+    app.act_as(USER_ID, "Ali", GROUP)
+    await app.say("/new Hisobot ertaga 17:00")
+    await app.press("offsets_save")
+    [task] = await app.tasks()
+    async with app.sessions() as session:
+        await repo.update_nag_settings(session, await session.get(DbUser, GROUP.id), interval=7)
+        await repo.set_reminder_message(session, task.id, 4321)
+        session.add(Occurrence(task_id=task.id, user_id=GROUP.id, title="Hisobot", due_at=utcnow()))
+        await session.commit()
+    return task
+
+
+async def _assert_moved(app, task: Task) -> None:
+    async with app.sessions() as session:
+        assert await session.get(DbUser, GROUP.id) is None
+        group = await session.get(DbUser, NEW_GROUP.id)
+        assert (group.nag_interval, group.timezone) == (7, TZ)
+        assert await session.scalar(text(f"select user_id from occurrences where task_id={task.id}")) == NEW_GROUP.id
+    [moved] = await app.tasks()
+    assert (moved.id, moved.user_id, moved.reminder_message_id) == (task.id, NEW_GROUP.id, None)
+    assert len(moved.reminders) == len(task.reminders)
+
+
+@pytest.mark.parametrize("new_first", [False, True])
+@pytest.mark.parametrize("known", [False, True])  # yangi guruhdan bu xabargacha biror gap kelganmi
+def test_group_becomes_supergroup(tmp_path, new_first, known):
+    async def scenario(app):
+        task = await _group_with_task(app)
+        if known:
+            app.act_as(USER_ID, "Ali", NEW_GROUP)
+            await app.say("/tasks")
+        events = [(GROUP, {"migrate_to_chat_id": NEW_GROUP.id}), (NEW_GROUP, {"migrate_from_chat_id": GROUP.id})]
+        for chat, content in reversed(events) if new_first else events:
+            app.act_as(USER_ID, "Ali", chat)
+            await app.send(**content)
+            assert not app.calls
+            await _assert_moved(app, task)
+
+        app.act_as(USER_ID, "Ali", NEW_GROUP)
+        await app.say("/tasks")
+        assert "Hisobot" in app.text
+        assert {c.chat_id for c in await app.remind(task.id)} == {NEW_GROUP.id}
+
+    run(scenario, tmp_path)
+
+
+def _refuse_old_group(app) -> None:
+    """Telegram eski guruhga xabar yuborishni rad etadi va yangi ID ni aytadi."""
+    original = app.bot.session.make_request
+
+    async def make_request(bot, method, timeout=None):
+        if getattr(method, "chat_id", None) == GROUP.id:
+            raise TelegramMigrateToChat(method=method, message="upgraded", migrate_to_chat_id=NEW_GROUP.id)
+        return await original(bot, method, timeout)
+
+    app.bot.session.make_request = make_request
+
+
+def test_reminder_follows_group_when_migration_message_was_missed(tmp_path):
+    async def scenario(app):
+        task = await _group_with_task(app)
+        _refuse_old_group(app)
+        assert await app.remind(task.id) == []
+        await _assert_moved(app, task)
+        app.calls.clear()
+        await scheduler.send_due_reminders(app.bot, app.sessions)  # keyingi aylanish: eslatma yo'qolmagan
+        assert [c.chat_id for c in app.calls if isinstance(c, SendMessage)] == [NEW_GROUP.id]
+
+    run(scenario, tmp_path)
+
+
+def test_digest_follows_group_when_migration_message_was_missed(tmp_path):
+    from bot.services import digest
+
+    async def scenario(app):
+        task = await _group_with_task(app)
+        now = to_utc(to_local(task.due_at, TZ).replace(hour=7, minute=5))
+        async with app.sessions() as session:
+            await repo.set_digest_date(session, await session.get(DbUser, GROUP.id), "morning", "")
+        _refuse_old_group(app)
+        await digest.send_digests(app.bot, app.sessions, now)
+        await _assert_moved(app, task)
+        app.calls.clear()
+        await digest.send_digests(app.bot, app.sessions, now)
+        assert NEW_GROUP.id in [c.chat_id for c in app.calls if isinstance(c, SendMessage)]
+
+    run(scenario, tmp_path)
+
+
+# ---------- Telegram chegaralari: uzun matnlar ----------
+
+@pytest.mark.parametrize("feedback", ["a" * 4096, "😀" * 2048, "<&>" * 1300, "Qisqa <fikr> & gap"])
+def test_long_feedback_reaches_admin_whole(tmp_path, feedback):
+    async def scenario(app):
+        await app.say("/fikr")
+        await app.say(feedback)
+        assert "Rahmat" in app.text
+        to_admin = [c for c in app.calls if isinstance(c, SendMessage) and c.chat_id == 999]
+        assert str(USER_ID) in to_admin[0].text
+        last = to_admin[-1]
+        received = last.text if last.parse_mode is None else unescape(last.text)
+        assert received.endswith(feedback)
+
+    run(scenario, tmp_path, admin=999)
+
+
+def test_today_with_many_long_tasks_is_paged(tmp_path):
+    async def scenario(app):
+        noon = to_local(utcnow(), TZ).replace(hour=12, minute=0, second=0, microsecond=0)
+        async with app.sessions() as session:
+            for i in range(25):
+                await repo.create_task(session, USER_ID, f"{i:02}-" + "<ш>" * 65, to_utc(noon + timedelta(minutes=i)), [0])
+        await app.say("/today")
+        assert "(25 ta)" in app.text and "today:1" in app.buttons
+        seen = []
+        for page in range(4):
+            await app.press(f"today:{page}")
+            seen += [f"{i:02}" for i in range(25) if f"{i:02}-&lt;" in app.text]
+        assert seen == [f"{i:02}" for i in range(25)]  # hammasi ko'rinadi, takrorlanmaydi
+        await app.press("today:99")  # ro'yxat shu orada qisqargan
+        assert "24-&lt;" in app.text
+
+    run(scenario, tmp_path)
+
+
+def test_today_page_after_everything_is_done(tmp_path):
+    async def scenario(app):
+        await app.press("today:1")
+        assert "Bugun uchun ishlar yo'q" in app.text
+
+    run(scenario, tmp_path)
+
+
+# ---------- Bir odamning kunlik ovoz limiti ----------
+
+def test_voice_limit_is_per_user_and_per_day(tmp_path, monkeypatch):
+    fake_voice(monkeypatch, *["Majlis ertaga 10:00"] * 4)  # limitdan oshgani Gemini'ga umuman bormaydi
+
+    async def scenario(app):
+        for _ in range(2):
+            await app.voice()
+            assert "Eshitdim" in app.text
+        await app.voice()
+        assert "Ertaga yana" in app.text and "2 ta" in app.text and "Eshitdim" not in app.text
+
+        app.act_as(888, "Vali")  # boshqa odamga ta'sir qilmaydi
+        await app.voice()
+        assert "Eshitdim" in app.text
+
+        app.act_as(USER_ID, "Ali")
+        async with app.sessions() as session:  # kecha (va ancha oldin) ishlatilgan
+            yesterday = (to_local(utcnow(), TZ) - timedelta(days=1)).date().isoformat()
+            await session.execute(text(f"update counters set day='{yesterday}' where name='voice:{USER_ID}'"))
+            await session.execute(text("insert into counters (name, day, value) values ('voice:5', '2026-01-01', 9)"))
+            await session.commit()
+        await app.voice()
+        assert "Eshitdim" in app.text
+        async with app.sessions() as session:
+            assert await session.scalar(text("select count(*) from counters where name='voice:5'")) == 0
+            assert await session.scalar(text("select sum(value) from counters where name='voice'")) == 4
+
+    run(scenario, tmp_path, key="key", voice_user_daily_limit=2)
+
+
+def test_start_tells_which_services_get_data(tmp_path):
+    async def scenario(app):
+        await app.say("/start")
+        assert "Google" in app.text and "Microsoft" in app.text
 
     run(scenario, tmp_path)

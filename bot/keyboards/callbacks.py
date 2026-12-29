@@ -57,6 +57,10 @@ class PageCb(CallbackData, prefix="page"):
     page: int
 
 
+class TodayPageCb(CallbackData, prefix="today"):
+    page: int
+
+
 class SettingsCb(CallbackData, prefix="set"):
     section: str  # main | lang | tz | alerts | digests | nag | sound | nosound | voice | voice_on (taklifdan)
 

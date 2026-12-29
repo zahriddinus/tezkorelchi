@@ -1,6 +1,8 @@
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import InaccessibleMessage, InlineKeyboardMarkup, Message
 
+MAX_MESSAGE_LEN = 4096  # Telegram'dagi bitta xabar chegarasi
+
 AnyMessage = Message | InaccessibleMessage
 
 
